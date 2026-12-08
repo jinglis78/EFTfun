@@ -32,11 +32,66 @@ def make_line(formula, op, nu_val):
     variables.update({
         'ew':0,
         'alphas':0,
-        'mu0':0,
-        'mu1':0,
-        'NNPDF30':0,
-        'MSHT20nnlo':0, 
-        'NNPDF31nnlo': 0
+        'scale': 0,
+        'CT18NNLO_ev1 ' : 0,
+ 'CT18NNLO_ev1': 0, 
+ 'CT18NNLO_ev10': 0, 
+ 'CT18NNLO_ev11': 0, 
+ 'CT18NNLO_ev12': 0, 
+ 'CT18NNLO_ev13': 0, 
+ 'CT18NNLO_ev14': 0, 
+ 'CT18NNLO_ev15': 0, 
+ 'CT18NNLO_ev16': 0, 
+ 'CT18NNLO_ev17': 0, 
+ 'CT18NNLO_ev18': 0, 
+ 'CT18NNLO_ev19': 0, 
+ 'CT18NNLO_ev2': 0, 
+ 'CT18NNLO_ev20': 0, 
+ 'CT18NNLO_ev21': 0, 
+ 'CT18NNLO_ev22': 0, 
+ 'CT18NNLO_ev23': 0, 
+ 'CT18NNLO_ev24': 0, 
+ 'CT18NNLO_ev25': 0, 
+ 'CT18NNLO_ev26': 0, 
+ 'CT18NNLO_ev27': 0, 
+ 'CT18NNLO_ev28': 0, 
+ 'CT18NNLO_ev29': 0, 
+ 'CT18NNLO_ev3': 0, 
+ 'CT18NNLO_ev30': 0, 
+ 'CT18NNLO_ev31': 0, 
+ 'CT18NNLO_ev32': 0, 
+ 'CT18NNLO_ev33': 0, 
+ 'CT18NNLO_ev34': 0, 
+ 'CT18NNLO_ev35': 0, 
+ 'CT18NNLO_ev36': 0, 
+ 'CT18NNLO_ev37': 0, 
+ 'CT18NNLO_ev38': 0, 
+ 'CT18NNLO_ev39': 0, 
+ 'CT18NNLO_ev4': 0, 
+ 'CT18NNLO_ev40': 0, 
+ 'CT18NNLO_ev41': 0, 
+ 'CT18NNLO_ev42': 0, 
+ 'CT18NNLO_ev43': 0, 
+ 'CT18NNLO_ev44': 0, 
+ 'CT18NNLO_ev45': 0, 
+ 'CT18NNLO_ev46': 0, 
+ 'CT18NNLO_ev47': 0, 
+ 'CT18NNLO_ev48': 0, 
+ 'CT18NNLO_ev49': 0, 
+ 'CT18NNLO_ev5': 0, 
+ 'CT18NNLO_ev50': 0, 
+ 'CT18NNLO_ev51': 0, 
+ 'CT18NNLO_ev52': 0, 
+ 'CT18NNLO_ev53': 0, 
+ 'CT18NNLO_ev54': 0, 
+ 'CT18NNLO_ev55': 0, 
+ 'CT18NNLO_ev56': 0, 
+ 'CT18NNLO_ev57': 0, 
+ 'CT18NNLO_ev58': 0, 
+ 'CT18NNLO_ev6': 0, 
+ 'CT18NNLO_ev7': 0, 
+ 'CT18NNLO_ev8': 0, 
+ 'CT18NNLO_ev9': 0
     })
 
     # Set the value of the relevant nuisance parameter
@@ -80,7 +135,7 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
             variables = make_line(formula, op, nu_val)
 
             graph = ROOT.TGraph()
-            graph.GetXaxis().SetRangeUser(-0.2, 0.2)
+            graph.GetXaxis().SetRangeUser(-0.3, 0.3)
             
             if op == "clq3":
                 graph.GetXaxis().SetRangeUser(-0.001, 0.001)
@@ -101,7 +156,7 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
                 variables_copy = variables.copy()
                 variables_copy[op] = x / 20000  # Scale x to be in the range -1 to 1: 20
                 if op != "clq3": 
-                    variables_copy[op] = x / 200 # Scale x to be in the range -10 to 10
+                    variables_copy[op] = x / 50 # Scale x to be in the range -10 to 10
 
                 #print (formula)
                 #print (variables_copy)
@@ -135,7 +190,7 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
                 #print (i, result)
                 if op != "clq3": 
                     #print ("(i - 20) / 2. = ", (i - 20) / 2.)
-                    graph.SetPoint(i, (i - 20) / 200., result)
+                    graph.SetPoint(i, (i - 20) / 50., result)
                 else: 
                     graph.SetPoint(i, (i - 20) / 20000., result)
 
@@ -199,14 +254,17 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
         
         mg.SetMaximum(yMax)
         mg.SetMinimum(yMin)
-
-        mg.Draw("a")
         
-        mg.GetYaxis().SetLabelSize(0.045)
-        mg.GetYaxis().SetTitleSize(0.045)
-        mg.GetXaxis().SetLabelSize(0.045)
-        mg.GetXaxis().SetTitleSize(0.045)
+        if op == "cll1":
+            mg.GetXaxis().SetRangeUser(-0.2,0.2)
+        
+        mg.GetYaxis().SetLabelSize(0.035)
+        mg.GetYaxis().SetTitleSize(0.035)
+        mg.GetXaxis().SetLabelSize(0.035)
+        mg.GetXaxis().SetTitleSize(0.035)
         mg.GetYaxis().SetTitleOffset(1.8) 
+        
+        mg.Draw("a")
         
         
         pred_points.SetPointError(0, 0, uncertainties["sm"][1])  # Set errors for point 0
@@ -676,14 +734,12 @@ def canvasPostfit(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile
         for i in range(h.GetNbinsX()):
             ymax=max(ymax,h.GetBinContent(i+1)+h.GetBinError(i+1))
         
-    '''
 
     data_prefit_graph=ROOT.TGraphErrors(data_prefit)
     if data_postfit!=None:
         data_postfit_graph=ROOT.TGraphErrors(data_postfit)
     pred_postfit_graph=ROOT.TGraphErrors(pred_postfit)
 
-    '''
 
     pred_prefit.SetFillColor(ROOT.kBlue)
     pred_prefit.SetLineColor(ROOT.kWhite)
@@ -1281,7 +1337,7 @@ def canvasPulls(name,pars,pulls,outfile,outfolder,pois=False,rescale=False):
     if len(pars)==0:
         return ROOT.TCanvas(name)
     l=min(3,len(pars))
-    c=ROOT.TCanvas(name,name,int(200*(l)),400 )
+    c=ROOT.TCanvas(name,name,int(400*(l)),800 )
     c.SetRightMargin(0.05/l)
     c.SetTopMargin(0.05)
     c.SetLeftMargin(0.3/l)
@@ -1324,7 +1380,12 @@ def canvasPulls(name,pars,pulls,outfile,outfolder,pois=False,rescale=False):
     h.GetYaxis().CenterTitle()
     h.GetYaxis().SetTitleSize(0.05)
     h.GetYaxis().SetTitleOffset(0.5)
-    h.GetXaxis().SetLabelSize(0.036)
+    #h.GetXaxis().SetLabelSize(0.036)
+    h.GetXaxis().SetLabelSize(0.02)
+    h.GetXaxis().SetTickLength(0.05)  
+    h.GetXaxis().SetNdivisions(-len(pars))
+    print ("len(pars): ", len(pars))
+
     if not pois:
         outer=ROOT.TGraphAsymmErrors(h)
         inner=ROOT.TGraphAsymmErrors(h)
@@ -1338,15 +1399,23 @@ def canvasPulls(name,pars,pulls,outfile,outfolder,pois=False,rescale=False):
     
     g=ROOT.TGraphAsymmErrors()
     g.SetMarkerStyle(20)
-    g.SetMarkerSize(0.5)
+    g.SetMarkerSize(0.8)
     g.SetMinimum(-1.0)
     g.SetMaximum(1.0)
     for i,t in enumerate(pars):
         g.SetPoint(i,i,pulls[t][0])
-        g.SetPointError(i,0,0,abs(pulls[t][1]),abs(pulls[t][2]))
+        g.SetPointError(i,0,0,abs(pulls[t][1])*1.96,abs(pulls[t][2])*1.96)
     g.Draw('sameP')
     h.Draw('same')
     h.Draw('axissame')
+    
+    for bin in range(1, h.GetNbinsX() + 2):  # +2 to include the last bin's upper edge
+        x = h.GetXaxis().GetBinLowEdge(bin)  # Get the bin edge
+        line = ROOT.TLine(x, -2, x, -1)         # Create a vertical line
+        line.SetLineStyle(2)                        # Optional: Dashed line
+        line.SetLineColor(ROOT.kGray + 2)           # Optional: Light gray color
+        line.Draw("same")       
+        
     printAndSave(c,outfile,outfolder)
 
 def canvasCorrelation(name,h,outfile,outfolder,log=False):
@@ -1355,6 +1424,8 @@ def canvasCorrelation(name,h,outfile,outfolder,log=False):
         ROOT.SetAtlasStyle()
     else:
         print("SetAtlasStyle is not defined in AtlasStyle.C")
+        
+    print ("canvasCorrelation: ", outfolder)
     
     
     ROOT.gStyle.SetPalette(ROOT.kThermometer);

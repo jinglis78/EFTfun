@@ -100,6 +100,9 @@ def main():
     parser.add_option("--doBigFit",
                       action="store_true", dest="doBigFit", default=False,
                       help="This is if you want to produce cross-section vs c_i plots for each bin")
+    parser.add_option("--do95",
+                      action="store_true", dest="do95", default=False,
+                      help="This is if you want to produce pull plots at 95% CL")
 
 
 
@@ -118,10 +121,10 @@ def main():
         parser.print_help()
         logging.warning('need poi')
     else:
-        fit(options,options.config,options.outname,options.method,options.poi,options.scanrange,options.nsteps,options.ntoys,options.asimov,options.linear,options.quad,options.deactivate_uncertainties,options.constant,options.set_initial,options.quiet,options.write_more,options.force,options.override,options.measurements,options.repara,options.groups,options.robust,options.offset,options.implicitscan,options.conts1d,options.conts2d,options.njobs,options.cluster,options.first,options.last,options.parallel_job,options.doBigFit)
+        fit(options,options.config,options.outname,options.method,options.poi,options.scanrange,options.nsteps,options.ntoys,options.asimov,options.linear,options.quad,options.deactivate_uncertainties,options.constant,options.set_initial,options.quiet,options.write_more,options.force,options.override,options.measurements,options.repara,options.groups,options.robust,options.offset,options.implicitscan,options.conts1d,options.conts2d,options.njobs,options.cluster,options.first,options.last,options.parallel_job,options.doBigFit,options.do95)
 
 
-def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,quad,deactivate_uncertainties,constant,set_initial,quiet,write_more,force,override,measurements_included,repara,groups,robust,offset,implicitscan,conts1d,conts2d,njobs,cluster,first,last,parallel_job,doBigFit):
+def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,quad,deactivate_uncertainties,constant,set_initial,quiet,write_more,force,override,measurements_included,repara,groups,robust,offset,implicitscan,conts1d,conts2d,njobs,cluster,first,last,parallel_job,doBigFit,do95s):
 
     if not '/' in outname:
         outname='results/'+outname
@@ -406,7 +409,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
                 measurement.rebin(combinebins)
                 prediction.rebin(combinebins)
 
-            if method=='pca' or method=='muworkspace' or method=='scalepca':
+            if method=='pca' or method=='muworkspace' or method=='scalepca' or method=='pdfpca':
                 logging.info('Modify model: add extra scaling factors')
                 scaling=[]
                 for i in range(prediction.nbins):
@@ -734,14 +737,18 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
 
                 # loop over the prediction formula for each bin
                 for iBin,formula in enumerate(formulas):
+                    if iBin < 10:
+                        continue
                     print ("iBin: ", iBin)
 
                     print ("formula: ", formula)
                     
                     sm_effects = []
+                    
+                    #print (pred_unc)
 
                     for u in pred_unc:
-                        if "sm" in u.affected:
+                        if "all" in u.affected:
                             print (u.name)
                             sm_effects.append(u.releffect[iBin])
                             print ("pred_unc: ", u.releffect[iBin])
@@ -804,7 +811,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
                         
                     print (formula)
                     print (data)
-
+            
                     Plotting.canvasPredFormula('c_formula_bin'+str(iBin),iBin, formula, data, uncertainties, pullsEach, f,outname)
                     
 
@@ -851,12 +858,13 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
             print("Reduced Chi-square: ", chi2_reduced)
 
             Plotting.canvasPostfit('c_postfit_'+m.name,h_m_pre,h_m_post,h_p_pre,h_p_post,outfile=f,outfolder=outname)
-            Plotting.canvasRatio('c_ratio_'+m.name,h_m_pre,h_m_post,h_p_pre,h_p_post,outfile=f,outfolder=outname)
+            #Plotting.canvasRatio('c_ratio_'+m.name,h_m_pre,h_m_post,h_p_pre,h_p_post,outfile=f,outfolder=outname)
             #Plotting.canvasPulls('c_bestfit_all',theory.getCoeffNames(),pulls,outfile=f,outfolder=outname,pois=True,rescale=True)
             Plotting.canvasPulls('c_bestfit_each',theory.getCoeffNames(),pullsEach,outfile=f,outfolder=outname,pois=True,rescale=True)    
             
             corr=combination.getFitResult().correlationHist()        
             corr.Write()
+            print ("writing corr")
             Plotting.canvasCorrelation('c_correlation',corr,f,outname)
             
        
@@ -869,7 +877,9 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
     
 
     elif method=='fit':
-
+    
+        print ("doBigFit: ", doBigFit)
+        
         logging.info('doing fit')
         data_histos_prefit=[]
         pred_histos_prefit=[]
@@ -894,7 +904,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
             h_m_post=None
 
             #  ____Plotting____
-            if doBigfit:
+            if doBigFit:
                 formulas=p.getPredictionStrings()
                 
                 preds = p.getPredictionFormulas()
@@ -1063,6 +1073,22 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
         else:
             grouping=[g.split(',') for g in groups.split(":")]
         h_cov,h_corr,h_ev,h_ev_abs,hs_effects=combination.scalePCA(grouping)
+        f.cd()
+        for h in h_cov,h_corr,h_ev,h_ev_abs:
+            h.Write()
+        for ev in hs_effects:
+            for h in ev:
+                h.Write()
+        Plotting.canvasCorrelation('h_cov',h_cov,f,outname)
+        Plotting.canvasCorrelation('h_corr',h_corr,f,outname)
+        Plotting.canvasCorrelation('h_ev',h_ev,f,outname)
+        
+    elif method=='pdfpca':
+        if groups==None:
+            grouping=[]
+        else:
+            grouping=[g.split(',') for g in groups.split(":")]
+        h_cov,h_corr,h_ev,h_ev_abs,hs_effects=combination.pdfPCA(grouping)
         f.cd()
         for h in h_cov,h_corr,h_ev,h_ev_abs:
             h.Write()

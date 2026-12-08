@@ -509,7 +509,7 @@ class Combination:
             self.minimizer.setPrintEvalErrors(-1)
             self.minimizer.setVerbose(False)
         self.minimizer.setStrategy(2)
-        self.minimizer.setPrintLevel(3)
+        self.minimizer.setPrintLevel(-1)
         self.minimizer.setErrorLevel(0.5)
         
         nan=False
@@ -528,8 +528,31 @@ class Combination:
             return None
 
         logging.info('doing Migrad')
+       
         self.minimizer.migrad()
         
+        res=self.getFitResult()
+        print (res.status(), res.covQual(), tobeat, self.nll.getVal() )
+        bad=(res.status()!=0 or res.covQual()!=3 or tobeat is not None and self.nll.getVal()>tobeat[0])
+        print ("bad?: ", bad)
+        if nshuffle>0:
+            print('new nll after shuffle',self.nll.getVal())
+        if (bad and nshuffle<20) or self.robust==4 and nshuffle<5:
+            if nshuffle==0 and bad:
+                logging.warning("trouble finding good minimum")
+            #self.theory.dumpPars()
+            print('nll:',self.nll.getVal())
+            print("Shuffling pars to obtain better min, attempt "+str(nshuffle+1))
+            if tobeat is not None and not self.nll.getVal()<tobeat[0]:
+                for x in tobeat[1]:
+                    self.theory.setVal(x,tobeat[1][x])
+            oldpars=self.shuffle(nshuffle+(int(1e9*self.nll.getVal()) if self.nll.getVal()!=float("inf") else 0 ) )
+            self.minimize(nshuffle=nshuffle+1,tobeat=(self.nll.getVal()+0.05,oldpars),strategy=2,hesse=hesse,minos=minos,print_level=print_level)
+        if not tobeat is None and self.nll.getVal()>tobeat[0]:
+            for x in tobeat[1]:
+                self.theory.setVal(x,tobeat[1][x])
+                self.minimizer.migrad()
+  
         '''
         if self.robust==2:
             res=self.getFitResult()
@@ -567,7 +590,7 @@ class Combination:
 
         if minos:
             logging.info('doing Minos')
-            self.minimizer.setEps(1e-2)  # Smaller step size for better precision
+            self.minimizer.setEps(0.001)  # Smaller step size for better precision
             #self.minimizer.setPrintLevel()  # Reduce print verbosity
             self.minimizer.setMaxFunctionCalls(10000)
             self.minimizer.setStrategy(2)
@@ -781,6 +804,7 @@ class Combination:
             
             logging.info('Minimizing for pulls, with all POIs but '+thepar.GetName()+' fixed at zero')
             self.minimize(strategy=2,hesse=False, minos=True)
+            print ("Done with minimize")
             res=self.getFitResult()
             float_pars=res.floatParsFinal()
             const_pars=res.constPars()
@@ -1107,6 +1131,8 @@ class Combination:
         for p in self.predictions:
             for s in p.scaling_pars:
                 scaling_pars.append(s)
+            
+        print ("scaling_pars: ", scaling_pars)
 
         self.theory.setConstant()
 
@@ -1280,3 +1306,200 @@ class Combination:
                     h.SetBinContent(ie+1,e)
                 hs_effects[-1].append(h)
         return h_cov,h_corr,h_ev,h_ev_abs,hs_effects
+    
+    def pdfPCA(self,groups=[]):
+        import numpy as np
+        scaling_pars=[]
+        for p in self.predictions:
+            for s in p.scaling_pars:
+                scaling_pars.append(s)
+            
+        print ("scaling_pars: ", scaling_pars)
+
+        self.theory.setConstant()
+
+        for s in scaling_pars:
+            print ("setting scale_par ", s, " to 1")
+            self.theory.setVal(s,1.)
+            print ("setting scale_par ", s, " to floating")
+            self.theory.setFloating(s)
+            
+        # Print out the floating and constant parameters
+        print("thetas:")
+        for param in self.theory.thetas:
+            print(param)
+
+        print("\ncoeffs:")
+        for param in self.theory.coeffs:
+            print(param)
+            
+        print("Now performing the mf fit")
+        self.fit()
+        res=self.getFitResult()
+        # Print out the floating and constant parameters
+        print("____ Now finsihed fit _____")
+        print("thetas:")
+        for param in self.theory.thetas:
+            print(param)
+
+        print("\ncoeffs:")
+        for param in self.theory.coeffs:
+            print(param)
+            
+            
+        float_pars=res.floatParsFinal()
+        print ("float_pars: ")
+        errs={}
+        corr={}
+        for ipar in range(float_pars.getSize()):
+            name=float_pars[ipar].GetName()
+            print ("float_par: ", name)
+            errs[name]=float_pars[ipar].getError()
+            corr[name]={}
+            for jpar in range(float_pars.getSize()):
+                name2=float_pars[jpar].GetName()
+                corr[name][name2]=res.correlation(name,name2)
+                if corr[name][name2] == 0:
+                    corr[name][name2] = 0.00000001
+        
+        m_cov=[]
+        for iparx,parx in enumerate(scaling_pars):
+            m_cov.append([])
+            for ipary,pary in enumerate(scaling_pars):
+                print ("ipary,pary: ", ipary,pary, errs[parx], errs[pary], corr[parx][pary])
+                print (errs[parx]*errs[pary]*corr[parx][pary])
+                m_cov[-1].append(errs[parx]*errs[pary]*corr[parx][pary])
+        m_cov=np.matrix(m_cov)
+
+        logging.info('Covariance Matrix for scaling pars')
+        det = np.linalg.det(m_cov)
+
+        print("Determinant:", det)
+        logging.info(m_cov)
+        c_inv=m_cov.getI()
+        
+        all_coeffs=[c for c in self.theory.getThetaNames() if "CT18NNLO_ev" in c and "meas" not in c]
+        remaining_coeffs=list(all_coeffs)
+        for g in groups:
+            for c in g:
+                remaining_coeffs.remove(c)
+                
+        print ("remaining_coeffs: ", remaining_coeffs)
+
+        results=[]
+        for coeffs in groups+[remaining_coeffs]:
+            m_para=[]
+            for c in coeffs:
+                print ("c: ", c)
+                m_para.append([])
+                for p in self.predictions:
+                    print ("p.getUnc(c): ", p.getUnc(c).name,  p.getUnc(c).releffect)
+                    m_para[-1]+=[0. if x is None else x[1] for x in p.getUnc(c).releffect ]
+                print ("m_para[-1]: ", m_para[-1])
+            m_para=np.matrix(m_para)
+
+            logging.info('Parametrization Matrix')
+            logging.info(m_para)
+            a=m_para*c_inv*m_para.getT()
+            w,v=np.linalg.eigh(a)
+            res=list(zip(w,v.getT()))
+            res.sort(reverse=True, key=lambda x : x[0])
+            results+=[(r[0],sorted(zip(r[1].tolist()[0],coeffs),key=lambda x: abs(x[0]),reverse=True)) for r in res]
+            
+        for ir,r in enumerate(results):
+            logging.info('EV {}: {} ({})'.format(ir,Utils.round2(r[0],3),Utils.round2(1/r[0]**0.5,3) if r[0]>0 else 999999.))
+            logging.info(' + '.join(["{}*{}".format(round(x[0],3),x[1]) for x in r[1] if abs(x[0])>0.1]).replace('+ -','- '))
+            logging.info('')
+        resmap =  []
+        for r in results:
+            d={}
+            norm=0.
+            vmax=0.
+            vmin=0.
+            for v,c in r[1]:
+                if abs(v)<0.01:
+                    v=0
+                norm+=v**2
+                d[c]=v
+                vmax=max(vmax,v)
+                vmin=min(vmin,v)
+            norm=norm**0.5
+            if abs(vmin)>abs(vmax):
+                norm*=-1
+            for c in d:
+                d[c]=d[c]/norm
+            resmap+=[(r[0],d)]
+            
+        logging.info('order = ' + "'" +' '.join(all_coeffs) +"'" )
+        for i,r in enumerate(resmap):
+            txt=''
+            #logging.info(,)
+            txt+='ev'+str(i)+' = ' + "'"
+            for c in all_coeffs:
+                if c in r[1]:
+                    txt+=str(r[1][c])+' '
+                else:
+                    txt+='0 '
+            txt+= "'"
+            logging.info(txt)
+        ev_string = ""
+        for ir,r in enumerate(results):
+            ev_string += '{}, '.format(Utils.round2(r[0],3) if r[0]>0 else 999999.)
+            
+        logging.info('evs = ' + "'"+ev_string+ "'")
+        n=len(scaling_pars)
+        h_cov=TH2D('h_total_cov','Total Covariance',n,0,n,n,0,n)
+        for i,c in enumerate(scaling_pars):
+            h_cov.GetXaxis().SetBinLabel(i+1,c)
+            h_cov.GetYaxis().SetBinLabel(i+1,c)
+        h_corr=h_cov.Clone('h_total_corr')
+        h_corr.SetTitle('Total Correlation')
+        for i in range(n):
+            for j in range(n):
+                h_cov.SetBinContent(i+1,j+1,m_cov[i,j])
+                h_corr.SetBinContent(i+1,j+1,m_cov[i,j]/(m_cov[i,i]*m_cov[j,j])**0.5)
+        n=len(all_coeffs)
+        #h_para=TH2D('h_para','Parametrization Matrix',n,0,n,n,0,n)
+        h_ev=TH2D('h_ev','',n,0,n,n,0,n)
+        h_ev_abs=TH2D('h_ev_abs','Parametrization Matrix (abs)',n,0,n,n,0,n)
+        for iy,r in enumerate(resmap):
+            for ix,c in enumerate(all_coeffs):
+                col = ix+1
+                if col == 5:
+                    col = 7
+                h_ev.GetXaxis().SetBinLabel(ix+1,f"#color[{col}]{{{c}}}")
+                h_ev_abs.GetXaxis().SetBinLabel(ix+1,c)            
+                if c in r[1]:
+                    h_ev.SetBinContent(ix+1,iy+1,r[1][c])
+                    if r[1][c] == 0.0:
+                        h_ev.SetBinContent(ix+1,iy+1,0.01)
+                    h_ev_abs.SetBinContent(ix+1,iy+1,abs(r[1][c]))
+            h_ev.GetYaxis().SetBinLabel(iy+1,'mu_{'+str(iy)+'} '+'({})'.format(Utils.round2(1/r[0]**0.5,3) if r[0]>0 else 999999))
+            h_ev_abs.GetYaxis().SetBinLabel(iy+1,'mu_{'+str(iy)+'} '+'({})'.format(Utils.round2(1/r[0]**0.5,3) if r[0]>0 else 999999))
+
+        ev_effects=[]
+        for i,r in enumerate(resmap):
+            ev_effects.append([])
+            s=1/r[0]**0.5 if r[0]>0. else 0.
+            if s>1000:
+                s=0
+            for p in self.predictions:
+                effect=[0.]*p.nbins
+                for c in all_coeffs:
+                    if c in r[1] and p.getEffectFloat(c) is not None:
+                        s1=r[1][c]
+                        ceffect=[s1*s*e/n if not n==0 else 0 for e,n in zip(p.getEffectFloat(c),p.getNominal())]
+                        effect=[x+y for x,y in zip(effect,ceffect)]
+                ev_effects[-1].append(effect)
+
+                        
+        hs_effects=[]
+        for i,ev_effect in enumerate(ev_effects):
+            hs_effects.append([])
+            for p,effect in zip(self.predictions,ev_effect):
+                h=TH1D('h_effect{}_{}'.format(i,p.name),'effect of EV {} on {}'.format(i,p.name),len(effect),0,1)
+                for ie,e in enumerate(effect):
+                    h.SetBinContent(ie+1,e)
+                hs_effects[-1].append(h)
+        return h_cov,h_corr,h_ev,h_ev_abs,hs_effects
+

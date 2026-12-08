@@ -1,0 +1,3 @@
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_allPDFev_68per/Tutorial_elmu_inj1.cfg -o ./results/CCDY_u35_1d_DYTurbo_allPDFev_68per/mt_elmu_inj1 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_allPDFev_68per/Tutorial_elmu_inj01.cfg -o ./results/CCDY_u35_1d_DYTurbo_allPDFev_68per/mt_elmu_inj01 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_allPDFev_68per/Tutorial_elmu_inj001.cfg -o ./results/CCDY_u35_1d_DYTurbo_allPDFev_68per/mt_elmu_inj001 -m pulls > log_elmu.txt

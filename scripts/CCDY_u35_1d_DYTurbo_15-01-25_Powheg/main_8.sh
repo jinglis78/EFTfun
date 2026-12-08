@@ -1,0 +1,8 @@
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_15-01-25_Powheg/Tutorial_elmu_8.cfg -o ./results/u35_DYTurbo_15-01-25_Powheg/mt_elmu_8 -m fitpulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_15-01-25_Powheg/Tutorial_el_8.cfg -o ./results/u35_DYTurbo_15-01-25_Powheg/mt_el_8 -m fitpulls > log_el.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_15-01-25_Powheg/Tutorial_mu_8.cfg -o ./results/u35_DYTurbo_15-01-25_Powheg/mt_mu_8 -m fitpulls > log_mu.txt
+
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_15-01-25_Powheg/Tutorial_elmu_8.cfg -o ./results/u35_DYTurbo_15-01-25_Powheg/mt_elmu_8_lin -m fitpulls --linear > log_elmu_lin.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_15-01-25_Powheg/Tutorial_el_8.cfg -o ./results/u35_DYTurbo_15-01-25_Powheg/mt_el_8_lin -m fitpulls --linear > log_el_lin.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_15-01-25_Powheg/Tutorial_mu_8.cfg -o ./results/u35_DYTurbo_15-01-25_Powheg/mt_mu_8_lin -m fitpulls --linear > log_mu_lin.txt
+

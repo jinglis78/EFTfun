@@ -1,4 +1,4 @@
-# 1. Performing CCDY Fits
+##  Performing CCDY Fits
 
 Setting up the environment:
 ```
@@ -17,8 +17,24 @@ The `mt_elmu` fit should contain a `--doBigFit` argument, in order to produce th
 
 The fitpulls methods should have `pullsEachNP` enabled in order for the NP pulls to be produced when varying each Wilson coefficient one at a time. The prefit-postfit comparison and pulls on Wilson coefficients (`pullsEach`) should always be produced, along with the correlation matrix for the Wilson coefficients.
 
-# 2. Git Workflow
+Setting up the environment:
+```
+setupATLAS
+source ROOTstart.sh 
+```
+Building config files:
 
+The script `processing/configMaker.py` can be used to generate a folder in `configs` which contains all the relevent fit configs. 
+The script will use base templates in `templates` to make the configs. It is important to specify `name` as something unique, as this
+determines the name of the config folder, running scripts, and results folder. 
+
+It is imprtant the template config's are correct. The line in the `[Measurement]` section under `#data` should be equal to the measurement.
+
+Producing Measurement Uncertainties:
+
+The measurement uncertainties are can be produced using `processing/measProc.py`. There are instructions on how to use this at the top of the file. 
+
+## Git Workflow
 Once you have made a change, perform the following commands to add the change and push it to the CCDY branch:
 ```
 git status
@@ -26,8 +42,7 @@ git add .
 git commit -m "Message describing change"
 git push origin CCDY
 ```
-
-# 3. General Information
+##  General Information
 EFT Fitter for UNfolded measurements -- now also fitting reco measurements.
 
 For help:

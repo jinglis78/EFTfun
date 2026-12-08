@@ -1,0 +1,12 @@
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_1.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_1 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_2.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_2 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_3.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_3 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_4.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_4 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_5.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_5 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_6.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_6 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_7.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_7 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_8.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_8 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_9.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_9 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_10.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_10 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_11.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_11 -m pulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_Uta_stat/Tutorial_elmu_12.cfg -o ./results/CCDY_u35_1d_DYTurbo_Uta_stat/mt_elmu_12 -m pulls > log_elmu.txt

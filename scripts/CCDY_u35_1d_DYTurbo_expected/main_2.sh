@@ -1,0 +1,8 @@
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_expected/Tutorial_elmu_2.cfg -o ./results/u35_DYTurbo_expected/mt_elmu_2 -m fitpulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_expected/Tutorial_el_2.cfg -o ./results/u35_DYTurbo_expected/mt_el_2 -m fitpulls > log_el.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_expected/Tutorial_mu_2.cfg -o ./results/u35_DYTurbo_expected/mt_mu_2 -m fitpulls > log_mu.txt
+
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_expected/Tutorial_elmu_2.cfg -o ./results/u35_DYTurbo_expected/mt_elmu_2_lin -m fitpulls --linear > log_elmu_lin.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_expected/Tutorial_el_2.cfg -o ./results/u35_DYTurbo_expected/mt_el_2_lin -m fitpulls --linear > log_el_lin.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_expected/Tutorial_mu_2.cfg -o ./results/u35_DYTurbo_expected/mt_mu_2_lin -m fitpulls --linear > log_mu_lin.txt
+
