@@ -1,4 +1,4 @@
-./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_baseline_measNP/Tutorial_elmu.cfg -o ./results/u35_DYTurbo_baseline_measNP/mt_elmu -m fitpulls > log_elmu.txt
+./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_baseline_measNP/Tutorial_elmu.cfg -o ./results/u35_DYTurbo_baseline_measNP/mt_elmu -m fitpulls --doBigFit > log_elmu.txt
 ./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_baseline_measNP/Tutorial_el.cfg -o ./results/u35_DYTurbo_baseline_measNP/mt_el -m fitpulls > log_el.txt
 ./bin/eftfun.py -i ./configs/CCDY_u35_1d_DYTurbo_baseline_measNP/Tutorial_mu.cfg -o ./results/u35_DYTurbo_baseline_measNP/mt_mu -m fitpulls > log_mu.txt
 
