@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+"""Command-line driver for EFT-FUN fits, scans, and workspaces."""
 import sys
 sys.path.insert(0, '../python')
 sys.path.insert(0, 'python')
@@ -413,11 +414,9 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
                     s='mu_{}_{}'.format(prediction.name,i)
                     scaling.append(s)
                     theory.addCoeff(s,(-100,100))
-                print ("Setting the scaling for ", scaling, " (AKA adding scaling parameters to scaling_pars)")
+                logging.info("Setting the scaling for  %s %s", scaling, " (AKA adding scaling parameters to scaling_pars)")
                 prediction.setScaling(scaling,scaling)
-                print ("scaling_pars: ", prediction.scaling_pars)
-
-
+                logging.info("scaling_pars:  %s", prediction.scaling_pars)
             measurements+=[measurement]
             predictions+=[prediction]
 
@@ -615,65 +614,23 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
 
     elif method=='fitpulls':
 
-        print ("doBigFit: ", doBigFit)
+        logging.info("doBigFit:  %s", doBigFit)
         logging.info('doing fit and pulls')
 
         #pulls=combination.pulls()
         pullsEach=combination.pullEach(varyNP=True)
         
 
-        '''
-        # ________ Correlations __________
-        pulls_1=combination.pullEach_poi(varyNP=True, coeff_no = 0)
-        corr_1=combination.getFitResult().correlationHist()        
-        corr_1.Write()
-        Plotting.canvasCorrelation('c_correlation_1',corr_1,f,outname)
-        
-        pulls_2=combination.pullEach_poi(varyNP=True, coeff_no = 1)
-        corr_2=combination.getFitResult().correlationHist()        
-        corr_2.Write()
-        Plotting.canvasCorrelation('c_correlation_2',corr_2,f,outname)
-        
-        pulls_3=combination.pullEach_poi(varyNP=True, coeff_no = 2)
-        corr_3=combination.getFitResult().correlationHist()        
-        corr_3.Write()
-        Plotting.canvasCorrelation('c_correlation_3',corr_3,f,outname)
-        
-        pulls_4=combination.pullEach_poi(varyNP=True, coeff_no = 3)
-        corr_4=combination.getFitResult().correlationHist()        
-        corr_4.Write()
-        Plotting.canvasCorrelation('c_correlation_4',corr_4,f,outname)    
-        
-        '''
-   
         # _________ Getting the NP pulls for each pulls_each________
         pullsEachNP=combination.pullEachNP(varyNP=True)
         for t in theory.coeffs:
             pulls_coeff = pullsEachNP[t.GetName()]
-            print (pulls_coeff)
+            logging.info(pulls_coeff)
             pullname = "c_pulls_"+t.GetName()
             Plotting.canvasPulls(pullname,theory.getThetaNames(),pulls_coeff,outfile=f,outfolder=outname)       
 
-        #print ("These are the pulls: ", pulls)
+        #logging.info("These are the pulls: ", pulls)
         logging.info('Results when floating all (MINOS errors)')
-        for t in theory.coeffs+theory.thetas:
-            '''
-            if t.GetName() in pulls:
-                # Assuming pullsEach is a dictionary containing values for t.GetName()
-                for key, values in pulls.items():
-                    # Checking for infinity and formatting the pulls accordingly
-                    formatted_pulls = []
-                    for p in values:
-                        if math.isinf(p):
-                            formatted_pulls.append("999999")
-                        else:
-                            formatted_pulls.append(Utils.round2(p))
-
-                # Constructing the formatted string
-                formatted_string = '{} = {}_{{ {} }}^{{ {} }}'.format(key, *formatted_pulls)
-                logging.info(formatted_string)
-            '''
-                
         if len(pullsEach)>0:
             logging.info('Results when setting all but one poi to zero (MINOS errors)')
         for t in theory.coeffs:
@@ -699,7 +656,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
             pred_histos_prefit+=[p.plotPrefit(f)]
             data_histos_prefit+=[m.plotPrefit(f)]
         combination.fit()
-        print(combination.getFitResult())
+        logging.info(combination.getFitResult())
         corr=combination.getFitResult().correlationHist()        
         corr.Write()
         Plotting.canvasCorrelation('c_correlation',corr,f,outname)
@@ -716,7 +673,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
             h_m_post=None
 
             #  ____Plotting____
-            print ("____Plotting_____")
+            logging.info("____Plotting_____")
             if doBigFit:
                 formulas=p.getPredictionStrings()
                 
@@ -725,7 +682,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
                 
                 quad = p.quadratic_effects
                 
-                print ()
+                logging.info()
 
                 pred_unc = p.uncertainties
                 meas_unc = m.uncertainties
@@ -734,39 +691,34 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
 
                 # loop over the prediction formula for each bin
                 for iBin,formula in enumerate(formulas):
-                    print ("iBin: ", iBin)
-
-                    print ("formula: ", formula)
-                    
+                    logging.info("iBin:  %s", iBin)
+                    logging.info("formula:  %s", formula)
                     sm_effects = []
 
                     for u in pred_unc:
                         if "sm" in u.affected:
-                            print (u.name)
+                            logging.info(u.name)
                             sm_effects.append(u.releffect[iBin])
-                            print ("pred_unc: ", u.releffect[iBin])
-                            
+                            logging.info("pred_unc:  %s", u.releffect[iBin])
                     sm_effect = 0
                     for i in sm_effects:
                         sm_effect += i[0]**2 
                         
                     sm_effect = math.sqrt(sm_effect)
                         
-                    print (sm_effect)
+                    logging.info(sm_effect)
                     
                     sm_unc = (-sm_effect * p.sm[iBin], sm_effect * p.sm[iBin])
                     meas_unc = (- m.getErr(incl_np=False)[iBin], m.getErr(incl_np=False)[iBin])
                     postfit_unc = ( -h_p_post.GetBinError(iBin+1)*p.rescaled, h_p_post.GetBinError(iBin+1)*p.rescaled)
 
-                    print ("sm ", p.sm[iBin])
-                    print ("sm uncertainty ", sm_unc )
-                    print ("measurement ", m.central_values[iBin].getVal())
-                    print ("measurement uncertainty ", meas_unc)
-                    print("p.rescaled: ", p.rescaled )
-                    print ("postfit ", h_p_post.GetBinContent(iBin+1)*p.rescaled  )
-                    print ("postfit uncertainty ", postfit_unc )
-
-
+                    logging.info("sm  %s", p.sm[iBin])
+                    logging.info("sm uncertainty  %s", sm_unc)
+                    logging.info("measurement  %s", m.central_values[iBin].getVal())
+                    logging.info("measurement uncertainty  %s", meas_unc)
+                    logging.info("p.rescaled:  %s", p.rescaled)
+                    logging.info("postfit  %s", h_p_post.GetBinContent(iBin+1)*p.rescaled)
+                    logging.info("postfit uncertainty  %s", postfit_unc)
                     data= {'meas': m.central_values[iBin].getVal(), 'sm': p.sm[iBin], 'cll1': 0, 'chq3': 0, 'clq3': 0, 'chl3': 0, 'postfit' : h_p_post.GetBinContent(iBin+1)*p.rescaled }
 
                     uncertainties = {
@@ -782,8 +734,8 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
                     for j,op in enumerate(operators):
                         lin_effect = lin[op][iBin]
                         quad_effect = quad[op][op][iBin]
-                        print ("lin_effect = lin[op][iBin]", op, lin_effect )
-                        print ("quad_effect = quad[op][op][iBin]", op, quad_effect )
+                        logging.info("lin_effect = lin[op][iBin] %s %s", op, lin_effect)
+                        logging.info("quad_effect = quad[op][op][iBin] %s %s", op, quad_effect)
                         data[op] = lin_effect[0] + quad_effect[0]
                         
                         '''
@@ -798,38 +750,37 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
 
                         smeft_unc = (smeft_unc_lower , smeft_unc_upper )
 
-                        print ("smeft uncertainties for ", op, ": ", smeft_unc )
+                        logging.info("smeft uncertainties for  %s %s %s", op, ": ", smeft_unc)
                         uncertainties[op] = smeft_unc
                         '''
                         
-                    print (formula)
-                    print (data)
+                    logging.info(formula)
+                    logging.info(data)
 
                     Plotting.canvasPredFormula('c_formula_bin'+str(iBin),iBin, formula, data, uncertainties, pullsEach, f,outname)
                     
 
-            print (" m.getMeasurementCorrectionString: ", m.getMeasurementCorrectionString)
+            logging.info(" m.getMeasurementCorrectionString:  %s", m.getMeasurementCorrectionString)
             if m.getMeasurementCorrectionString()!=None:
                 h_m_post=m.plotPostfit(f,combination.getFitResult())
                 
-            print (" h_m_pre: ", h_m_pre)
-            print (" h_p_post: ", h_p_post)
-            
+            logging.info(" h_m_pre:  %s", h_m_pre)
+            logging.info(" h_p_post:  %s", h_p_post)
             nBins = h_m_pre.GetNbinsX()
             residuals = []
 
             for i in range(nBins):
                 data_value = h_m_pre.GetBinContent(i)
                 fit_value = h_p_post.GetBinContent(i)
-                print ("Bin ", i, ": data=", data_value, ", pred=", fit_value)
+                logging.info("Bin  %s %s %s %s %s", i, ": data=", data_value, ", pred=", fit_value)
                 residuals.append((data_value - fit_value)*1000)
                 
             cov_mat=measurement.getCovarianceMatrix()
 
-            print (cov_mat)
-            print ("The det:", cov_mat.Determinant())
+            logging.info(cov_mat)
+            logging.info("The det: %s", cov_mat.Determinant())
             for i in range(measurement.nbins):
-                print (' '.join(["{:.16f}".format(round(x, 5)) for x in [cov_mat[i][j] for j in range(measurement.nbins)]]))
+                logging.info(' '.join(["{:.16f}".format(round(x, 5)) for x in [cov_mat[i][j] for j in range(measurement.nbins)]]))
                 
             cov_mat.Invert()
 
@@ -840,16 +791,14 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
                 for j in range(nBins):
                     chi2 += residuals[i] * cov_mat[i][j] * residuals[j]
 
-            print("Chi-square value: ", chi2)
-
+            logging.info("Chi-square value:  %s", chi2)
             # Optional: calculate degrees of freedom and reduced χ²
             #n_params = /* number of fit parameters */
             dof = nBins
             chi2_reduced = chi2 / dof
 
-            print("Degrees of Freedom: ", dof)
-            print("Reduced Chi-square: ", chi2_reduced)
-
+            logging.info("Degrees of Freedom:  %s", dof)
+            logging.info("Reduced Chi-square:  %s", chi2_reduced)
             Plotting.canvasPostfit('c_postfit_'+m.name,h_m_pre,h_m_post,h_p_pre,h_p_post,outfile=f,outfolder=outname)
             Plotting.canvasRatio('c_ratio_'+m.name,h_m_pre,h_m_post,h_p_pre,h_p_post,outfile=f,outfolder=outname)
             #Plotting.canvasPulls('c_bestfit_all',theory.getCoeffNames(),pulls,outfile=f,outfolder=outname,pois=True,rescale=True)
@@ -877,7 +826,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
             pred_histos_prefit+=[p.plotPrefit(f)]
             data_histos_prefit+=[m.plotPrefit(f)]
         combination.fit()
-        print(combination.getFitResult())
+        logging.info(combination.getFitResult())
         #corr=combination.getFitResult().correlationHist()        
         #corr.Write()
         #Plotting.canvasCorrelation('c_correlation',corr,f,outname)
@@ -907,28 +856,23 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
 
                 # loop over the prediction formula for each bin
                 for iBin,formula in enumerate(formulas):
-                    print ("iBin: ", iBin)
-
-                    print ("formula: ", formula)
-
+                    logging.info("iBin:  %s", iBin)
+                    logging.info("formula:  %s", formula)
                     for u in pred_unc:
                         if "sm" in u.affected:
                             sm_effect = u.releffect[iBin]
-                            print ("pred_unc: ", u.releffect[iBin])
-                    
+                            logging.info("pred_unc:  %s", u.releffect[iBin])
                     sm_unc = (sm_effect[0] * p.sm[iBin], sm_effect[1] * p.sm[iBin])
                     meas_unc = (- m.getErr(incl_np=False)[iBin], m.getErr(incl_np=False)[iBin])
                     postfit_unc = ( -h_p_post.GetBinError(iBin+1)*p.rescaled, h_p_post.GetBinError(iBin+1)*p.rescaled)
 
-                    print ("sm ", p.sm[iBin])
-                    print ("sm uncertainty ", sm_unc )
-                    print ("measurement ", m.central_values[iBin].getVal())
-                    print ("measurement uncertainty ", meas_unc)
-                    print("p.rescaled: ", p.rescaled )
-                    print ("postfit ", h_p_post.GetBinContent(iBin+1)*p.rescaled  )
-                    print ("postfit uncertainty ", postfit_unc )
-
-
+                    logging.info("sm  %s", p.sm[iBin])
+                    logging.info("sm uncertainty  %s", sm_unc)
+                    logging.info("measurement  %s", m.central_values[iBin].getVal())
+                    logging.info("measurement uncertainty  %s", meas_unc)
+                    logging.info("p.rescaled:  %s", p.rescaled)
+                    logging.info("postfit  %s", h_p_post.GetBinContent(iBin+1)*p.rescaled)
+                    logging.info("postfit uncertainty  %s", postfit_unc)
                     data= {'meas': m.central_values[iBin].getVal(), 'sm': p.sm[iBin], 'cll1': 0, 'chq3': 0, 'clq3': 0, 'chl3': 0, 'postfit' : h_p_post.GetBinContent(iBin+1)*p.rescaled }
 
                     uncertainties = {
@@ -943,7 +887,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
 
                     for j,op in enumerate(operators):
                         lin_effect = lin[op][iBin]
-                        print ("lin_effect = lin[op][iBin]", op, lin_effect )
+                        logging.info("lin_effect = lin[op][iBin] %s %s", op, lin_effect)
                         data[op] = lin_effect[0]
                         
                         for k in range(len(pred_unc)):
@@ -956,12 +900,12 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
 
                         smeft_unc = (smeft_unc_lower , smeft_unc_upper )
 
-                        print ("smeft uncertainties for ", op, ": ", smeft_unc )
+                        logging.info("smeft uncertainties for  %s %s %s", op, ": ", smeft_unc)
                         uncertainties[op] = smeft_unc
                         
 
-                    print (formula)
-                    print (data)
+                    logging.info(formula)
+                    logging.info(data)
 
                     Plotting.canvasPredFormula('c_formula_bin'+str(iBin), iBin, formula, data, uncertainties, f,outname)
                     
@@ -976,9 +920,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
         pullsEach=combination.pullEach()
         pullsEachNP=combination.pullEachNP()
         
-        print ("pullsEachNP: ", pullsEachNP)
-        
-        
+        logging.info("pullsEachNP:  %s", pullsEachNP)
         logging.info('Results when floating all (MINOS errors)')
         for t in theory.coeffs+theory.thetas:
             if t.GetName() in pulls:
@@ -1019,7 +961,7 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
         Plotting.canvasPulls('c_bestfit_each',theory.getCoeffNames(),pullsEach,outfile=f,outfolder=outname,pois=True,rescale=True)
         for t in theory.coeffs:
             pulls_coeff = pullsEachNP[t.GetName()]
-            print (pulls_coeff)
+            logging.info(pulls_coeff)
             pullname = "c_pulls_"+t.GetName()
             Plotting.canvasPulls(pullname,theory.getThetaNames(),pulls,outfile=f,outfolder=outname)
         

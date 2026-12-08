@@ -1,5 +1,7 @@
+"""EFT prediction in each bin: SM + linear + quadratic Wilson-coefficient terms."""
+
 from ROOT import RooFormulaVar, RooArgList, RooRealVar, TH1F, TH2F
-from math import log,sqrt
+from math import sqrt
 from array import array
 import re
 import os
@@ -7,6 +9,11 @@ import Utils
 import Uncertainty
 import logging
 from Background import Background
+
+
+def _sorted_coeff_pair(coeff_name1, coeff_name2):
+    return (coeff_name1, coeff_name2) if coeff_name1 < coeff_name2 else (coeff_name2, coeff_name1)
+
 
 class Prediction:
     def __init__(self,name,theory,nbins=None, sm=None, per_bin_width=False,binning=None,blind=None,binlabels=None):
@@ -35,14 +42,7 @@ class Prediction:
         if isinstance(coeffs,str):
             coeffs=[coeffs]
         if len(coeffs)==2:
-            coeff_name1=coeffs[0]
-            coeff_name2=coeffs[1]
-            if coeff_name1<coeff_name2:
-                c1=coeff_name1
-                c2=coeff_name2
-            else:
-                c1=coeff_name2
-                c2=coeff_name1
+            c1, c2 = _sorted_coeff_pair(coeffs[0], coeffs[1])
             if c1 in self.quadratic_effects and c2 in self.quadratic_effects[c1]:
                 if not withUnc:
                     return [x[0] for x in self.quadratic_effects[c1][c2]]
@@ -72,18 +72,14 @@ class Prediction:
                 th=self.stat_unc_threshold
             elif self.theory.stat_unc_threshold!=None:
                 th=self.theory.stat_unc_threshold
-            #print ("th: ", th)
             mcstatname="stat"
-            print ("mcstatname: ", mcstatname)
-            #print ("self.theory.getThetaNames(): ", self.theory.getThetaNames())
+            logging.debug("mcstatname: %s", mcstatname)
             if th>0 and effect!=0 and abs(error/effect)>th and not mcstatname in self.theory.getThetaNames():
                 u=Uncertainty.Uncertainty(nbins=self.nbins,name=mcstatname,affected=coeff_name,interpol='lin',
                                 releffect=[0.]*iBin+[abs(error/effect)]+[0.]*(self.nbins-iBin-1))
-                print ("u: ",u)
                 self.addUncertainty(u)
             if self.getUnc(mcstatname):
                 ustr=self.getUnc(mcstatname).getStr(iBin)
-                print ("ustr: ",ustr)
                 effect=str(effect)+'*'+ustr                
         if incl_syst:
             for u in self.uncertainties:
@@ -96,12 +92,7 @@ class Prediction:
         return effect
 
     def getQuadraticEffectFloat(self,coeff_name1,coeff_name2,iBin):
-        if coeff_name1<coeff_name2:
-            c1=coeff_name1
-            c2=coeff_name2
-        else:
-            c1=coeff_name2
-            c2=coeff_name1
+        c1, c2 = _sorted_coeff_pair(coeff_name1, coeff_name2)
         if c1 in self.quadratic_effects and c2 in self.quadratic_effects[c1]:
             x=self.quadratic_effects[c1][c2][iBin]
         else:
@@ -114,12 +105,7 @@ class Prediction:
 
 
     def getQuadraticEffect(self,coeff_name1,coeff_name2,iBin,incl_syst=True):
-        if coeff_name1<coeff_name2:
-            c1=coeff_name1
-            c2=coeff_name2
-        else:
-            c1=coeff_name2
-            c2=coeff_name1
+        c1, c2 = _sorted_coeff_pair(coeff_name1, coeff_name2)
         if c1 in self.quadratic_effects and c2 in self.quadratic_effects[c1]:
             x=self.quadratic_effects[c1][c2][iBin]
         else:
@@ -167,9 +153,9 @@ class Prediction:
 
             for coeff_name in self.coeff_names:
                 if coeff_name in self.linear_effects:
-                    if self.getLinearEffect(coeff_name,iBin)!=0:
-                        print (self.getLinearEffect(coeff_name,iBin))
-                        formula+="+{}*{}".format(coeff_name,self.getLinearEffect(coeff_name,iBin))
+                    lin_effect = self.getLinearEffect(coeff_name,iBin)
+                    if lin_effect!=0:
+                        formula+="+{}*{}".format(coeff_name, lin_effect)
 
             for coeff_name in self.coeff_names:
                 if coeff_name in self.quadratic_effects:
@@ -339,7 +325,6 @@ class Prediction:
             self.blind=self.nbins*[1]
         assert len(sm)==self.nbins
         assert len(self.blind)==self.nbins
-        print ("len(sm): ", len(sm))
         self.sm=[x*rescale if b==1 else 0 for x,b in zip(sm,self.blind)]
         return True
 
@@ -377,7 +362,7 @@ class Prediction:
         
     def setEffect(self,power,coeff_names,effect,uncertainty=None,rescale=1.,renorm=False,add=False,isrel=False,corrections={}):
         if self.blind is None:
-            self.blind==self.nbins*[1]
+            self.blind=self.nbins*[1]
         effect=[e if b==1 else 0 for e,b in zip(effect,self.blind)]
         if uncertainty==None:
             uncertainty=[0.]*self.nbins
@@ -413,14 +398,9 @@ class Prediction:
                 self.linear_effects[coeff_names[0]]=[(a[0]+b[0],(a[1]**2+b[1]**2)**0.5) for a,b in zip(self.linear_effects[coeff_names[0]],actual_effect)]
             else:
                 self.linear_effects[coeff_names[0]]=actual_effect
-                print ("actual_effect: ", actual_effect)
-                print ("self.linear_effects[coeff_names[0]]: ", self.linear_effects[coeff_names[0]])
 
         elif power==2:
-            if coeff_names[0]<coeff_names[1]:
-                c0,c1=coeff_names[0],coeff_names[1]
-            else:
-                c1,c0=coeff_names[0],coeff_names[1]
+            c0, c1 = _sorted_coeff_pair(coeff_names[0], coeff_names[1])
             if not c0 in self.quadratic_effects:
                 self.quadratic_effects[c0]=dict()
             if add and c1 in self.quadratic_effects[c0]:                
@@ -439,7 +419,6 @@ class Prediction:
             if out is None:
                 return False
             actual_effect,actual_uncertainty=out
-            print ("actual_effect,actual_uncertainty: ", out)
             self.setEffect(power,coeff_names,actual_effect,actual_uncertainty,rescale,renorm,add=add,corrections=corrections)
             return True
 

@@ -1,3 +1,5 @@
+"""RooFit likelihood, minimisation, scans, and pull methods for a combination."""
+
 from ROOT import RooMultiVarGaussian, RooArgList, RooFormulaVar, RooArgSet, TGraph, RooProdPdf, RooFit, RooGaussian, TFile, RooWorkspace, RooDataSet, RooStats, RooFit, RooCmdArg, TH2F, RooPoisson, TMatrixDSym, TH1D, TH2D, TCanvas, TRandom3, RooMsgService, Math, RooMinimizer
 from ROOT.RooStats import ModelConfig,ProfileLikelihoodCalculator,HybridCalculator,FrequentistCalculator,HypoTestInverter,ProfileLikelihoodTestStat
 import itertools,re,math
@@ -19,9 +21,7 @@ class Combination:
         self.measurements=measurements
 
         self.robust=int(robust)
-        
-        print (self.robust)
-        
+        logging.info('minimizer robustness level: %s', self.robust)
         self.maxreprofile=3
       
         assert len(predictions)==len(measurements)
@@ -94,7 +94,7 @@ class Combination:
             for u in correlated_uncertainty_names:
                 correlated_uncertainties[u]=[]
             
-            print ("correlated_uncertainty_names: ",correlated_uncertainty_names)
+            logging.info("correlated_uncertainty_names: %s", correlated_uncertainty_names)
 
             for prediction,measurement in zip(predictions,measurements):
                 if measurement.name not in correlated_measurements:
@@ -542,12 +542,12 @@ class Combination:
             res=self.getFitResult()
             bad=(res.status()!=0 or res.covQual()!=3 or tobeat is not None and self.nll.getVal()>tobeat[0])
             if nshuffle>0:
-                logging.info('new nll after shuffle',self.nll.getVal())
+                logging.info('new nll after shuffle %s', self.nll.getVal())
             if (bad and nshuffle<20) or self.robust==4 and nshuffle<5:
                 if nshuffle==0 and bad:
                     logging.warning("trouble finding good minimum")
                 #self.theory.dumpPars()
-                logging.info('nll:',self.nll.getVal())
+                logging.info('nll: %s', self.nll.getVal())
                 logging.info("Shuffling pars to obtain better min, attempt "+str(nshuffle+1))
                 if tobeat is not None and not self.nll.getVal()<tobeat[0]:
                     for x in tobeat[1]:
@@ -697,7 +697,7 @@ class Combination:
         self.minimize(strategy=2,minos=True)
         res=self.getFitResult()
         float_pars=res.floatParsFinal()
-        print ("float pars: ", float_pars )
+        logging.info("float pars:  %s", float_pars)
         pars=[]
         if thetas:
             pars+=[t.GetName() for t in self.theory.thetas]
@@ -713,7 +713,7 @@ class Combination:
             hi=float_pars[ipar].getAsymErrorHi()
             lo=float_pars[ipar].getAsymErrorLo()            
             pulls[name]=(val,lo,hi)
-            print("The pull_all: ",name, ": ", val,lo,hi )
+            logging.info("The pull_all: %s: %s %s %s", name, val, lo, hi)
         return pulls
 
     def impacts(self,pois,skipMCstat=False):
@@ -745,7 +745,7 @@ class Combination:
         pars=[] 
         coeffs=[]
         nps = []
-        print ("This is pulls_each:")
+        logging.info("This is pulls_each:")
         
         if thetas:
             pars+=[t for t in self.theory.thetas if not t.isConstant()]
@@ -754,12 +754,12 @@ class Combination:
             pars+=[c for c in self.theory.coeffs]
             coeffs+=[c for c in self.theory.coeffs]
         
-        print (coeffs)
-        print (self.theory.coeffs)
+        logging.info(coeffs)
+        logging.info(self.theory.coeffs)
         
         # Assuming 'pars' is a RooArgSet or RooArgList containing parameters
-        print("Pars: " +" ".join(par.GetName() for par in pars))
-        print("POIS: " +" ".join(poi.GetName() for poi in coeffs))
+        logging.info("Pars: " +" ".join(par.GetName() for par in pars))
+        logging.info("POIS: " +" ".join(poi.GetName() for poi in coeffs))
 
         for thepar in coeffs:
             if skipMCstat and thepar.GetName().startswith('mcstat'):
@@ -768,7 +768,7 @@ class Combination:
             for par in pars:
                 par.setVal(0.)
                 par.setConstant()
-            print ("pars: ", pars)
+            logging.info("pars:  %s", pars)
             thepar.setConstant(False)
             
             # If varyNP is true, then we want to make the nuisance aprameters non-constant
@@ -784,24 +784,24 @@ class Combination:
             res=self.getFitResult()
             float_pars=res.floatParsFinal()
             const_pars=res.constPars()
-            print (const_pars)
+            logging.info(const_pars)
             for ipar in range(float_pars.getSize()):
                 val=float_pars[ipar].getVal()
                 hi=float_pars[ipar].getAsymErrorHi()
                 lo=float_pars[ipar].getAsymErrorLo()   
-                print("Float_par: ", ipar, ": ",float_pars[ipar].GetName(), ": ", val,lo,hi )
+                logging.info("Float_par %s: %s: %s %s %s", ipar, float_pars[ipar].GetName(), val, lo, hi)
             for ipar in range(const_pars.getSize()):
                 val=const_pars[ipar].getVal()
                 hi=const_pars[ipar].getAsymErrorHi()
                 lo=const_pars[ipar].getAsymErrorLo()   
-                print("Const_par: ", ipar, ": ",const_pars[ipar].GetName(), ": ", val,lo,hi )
+                logging.info("Const_par %s: %s: %s %s %s", ipar, const_pars[ipar].GetName(), val, lo, hi)
             for ipar in range(float_pars.getSize()):
                 if float_pars[ipar].GetName()==thepar.GetName():
                     val=float_pars[ipar].getVal()
                     hi=float_pars[ipar].getAsymErrorHi()
                     lo=float_pars[ipar].getAsymErrorLo()            
                     pulls[thepar.GetName()]=(val,lo,hi)
-                    print("The pull_each: ",thepar.GetName(), ": ", val,lo,hi )
+                    logging.info("The pull_each: %s: %s %s %s", thepar.GetName(), val, lo, hi)
                     break
         for par in pars:
             par.setConstant(False)
@@ -814,7 +814,7 @@ class Combination:
         pars=[]
         coeffs=[]
         nps = []
-        print ("This is pulls_eachNP:")
+        logging.info("This is pulls_eachNP:")
         if thetas:
             pars+=[t for t in self.theory.thetas if not t.isConstant()]
             nps+=[t for t in self.theory.thetas]
@@ -825,7 +825,7 @@ class Combination:
         for thepar in coeffs:
             pulls[thepar.GetName()] = {}
 
-        print (pulls) 
+        logging.info(pulls) 
         for thepar in coeffs:
             if skipMCstat and thepar.GetName().startswith('mcstat'):
                 continue
@@ -876,7 +876,7 @@ class Combination:
         pulls={}
         pars=[]
         nps = []
-        print ("This is pulls_each_poi:")
+        logging.info("This is pulls_each_poi:")
         
         if thetas:
             pars+=[t for t in self.theory.thetas if not t.isConstant()]
@@ -918,8 +918,7 @@ class Combination:
             hi=float_pars[ipar].getAsymErrorHi()
             lo=float_pars[ipar].getAsymErrorLo()   
             pulls[float_pars[ipar].GetName()] = (val,lo,hi)
-            logging.info("PoI = ", self.theory.coeffs[coeff_no].GetName(), ", ", "Float_par ", ipar, ": ",float_pars[ipar].GetName(), ": ", val,lo,hi )
- 
+            logging.info("PoI = %s, Float_par %s: %s: %s %s %s", self.theory.coeffs[coeff_no].GetName(), ipar, float_pars[ipar].GetName(), val, lo, hi)
         for par in pars:
             par.setConstant(False)
         return pulls
@@ -931,47 +930,46 @@ class Combination:
             for s in p.scaling_pars:
                 scaling_pars.append(s)
                            
-        print ("scaling_pars: ", scaling_pars)
-
+        logging.info("scaling_pars:  %s", scaling_pars)
         self.theory.setConstant()
         for s in scaling_pars:
-            print ("setting scale_par ", s, " to 1")
+            logging.info("setting scale_par %s to 1", s)
             self.theory.setVal(s,1.)
-            print ("setting scale_par ", s, " to floating")
+            logging.info("setting scale_par %s to floating", s)
             self.theory.setFloating(s)
             
     
 
         # Print out the floating and constant parameters
-        print("thetas:")
+        logging.info("thetas:")
         for param in self.theory.thetas:
-            print(param)
+            logging.info(param)
 
-        print("\ncoeffs:")
+        logging.info("\ncoeffs:")
         for param in self.theory.coeffs:
-            print(param)
+            logging.info(param)
             
-        print("Now performing the mf fit")
+        logging.info("Now performing the mf fit")
         self.fit()
         res=self.getFitResult()
         # Print out the floating and constant parameters
-        print("____ Now finsihed fit _____")
-        print("thetas:")
+        logging.info("____ Now finsihed fit _____")
+        logging.info("thetas:")
         for param in self.theory.thetas:
-            print(param)
+            logging.info(param)
 
-        print("\ncoeffs:")
+        logging.info("\ncoeffs:")
         for param in self.theory.coeffs:
-            print(param)
+            logging.info(param)
             
             
         float_pars=res.floatParsFinal()
-        print ("float_pars: ")
+        logging.info("float_pars: ")
         errs={}
         corr={}
         for ipar in range(float_pars.getSize()):
             name=float_pars[ipar].GetName()
-            print ("float_par: ", name)
+            logging.info("float_par:  %s", name)
             errs[name]=float_pars[ipar].getError()
             corr[name]={}
             for jpar in range(float_pars.getSize()):
@@ -995,17 +993,16 @@ class Combination:
             for c in g:
                 remaining_coeffs.remove(c)
                 
-        print ("remaining_coeffs: ", remaining_coeffs)
-
+        logging.info("remaining_coeffs:  %s", remaining_coeffs)
         results=[]
         for coeffs in groups+[remaining_coeffs]:
             m_para=[]
             for c in coeffs:
-                print ("c: ", c)
+                logging.info("c:  %s", c)
                 m_para.append([])
                 for p in self.predictions:
                     m_para[-1]+=[0. if x is None else x for x in ([e/n if not n==0 else 0 for e,n in zip(p.getEffectFloat(c),p.getNominal())] if not p.getEffectFloat(c) is None else [0.]*p.nbins) ]
-                print ("m_para[-1]: ", m_para[-1])
+                logging.info("m_para[-1]:  %s", m_para[-1])
             m_para=np.matrix(m_para)
 
             logging.info('Parametrization Matrix')
@@ -1042,7 +1039,6 @@ class Combination:
         logging.info('#'+' '.join(all_coeffs))
         for i,r in enumerate(resmap):
             txt=''
-            #logging.info(,)
             txt+='c'+str(i)+' = '
             for c in all_coeffs:
                 if c in r[1]:
@@ -1111,41 +1107,41 @@ class Combination:
         self.theory.setConstant()
 
         for s in scaling_pars:
-            print ("setting scale_par ", s, " to 1")
+            logging.info("setting scale_par %s to 1", s)
             self.theory.setVal(s,1.)
-            print ("setting scale_par ", s, " to floating")
+            logging.info("setting scale_par %s to floating", s)
             self.theory.setFloating(s)
             
         # Print out the floating and constant parameters
-        print("thetas:")
+        logging.info("thetas:")
         for param in self.theory.thetas:
-            print(param)
+            logging.info(param)
 
-        print("\ncoeffs:")
+        logging.info("\ncoeffs:")
         for param in self.theory.coeffs:
-            print(param)
+            logging.info(param)
             
-        print("Now performing the mf fit")
+        logging.info("Now performing the mf fit")
         self.fit()
         res=self.getFitResult()
         # Print out the floating and constant parameters
-        print("____ Now finsihed fit _____")
-        print("thetas:")
+        logging.info("____ Now finsihed fit _____")
+        logging.info("thetas:")
         for param in self.theory.thetas:
-            print(param)
+            logging.info(param)
 
-        print("\ncoeffs:")
+        logging.info("\ncoeffs:")
         for param in self.theory.coeffs:
-            print(param)
+            logging.info(param)
             
             
         float_pars=res.floatParsFinal()
-        print ("float_pars: ")
+        logging.info("float_pars: ")
         errs={}
         corr={}
         for ipar in range(float_pars.getSize()):
             name=float_pars[ipar].GetName()
-            print ("float_par: ", name)
+            logging.info("float_par:  %s", name)
             errs[name]=float_pars[ipar].getError()
             corr[name]={}
             for jpar in range(float_pars.getSize()):
@@ -1169,18 +1165,17 @@ class Combination:
             for c in g:
                 remaining_coeffs.remove(c)
                 
-        print ("remaining_coeffs: ", remaining_coeffs)
-
+        logging.info("remaining_coeffs:  %s", remaining_coeffs)
         results=[]
         for coeffs in groups+[remaining_coeffs]:
             m_para=[]
             for c in coeffs:
-                print ("c: ", c)
+                logging.info("c:  %s", c)
                 m_para.append([])
                 for p in self.predictions:
-                    print ("p.getUnc(c): ", p.getUnc(c).name,  p.getUnc(c).releffect)
+                    logging.info("p.getUnc(c):  %s %s", p.getUnc(c).name, p.getUnc(c).releffect)
                     m_para[-1]+=[0. if x is None else x[1] for x in p.getUnc(c).releffect ]
-                print ("m_para[-1]: ", m_para[-1])
+                logging.info("m_para[-1]:  %s", m_para[-1])
             m_para=np.matrix(m_para)
 
             logging.info('Parametrization Matrix')
@@ -1217,7 +1212,6 @@ class Combination:
         logging.info('#'+' '.join(all_coeffs))
         for i,r in enumerate(resmap):
             txt=''
-            #logging.info(,)
             txt+='mu'+str(i)+' = '
             for c in all_coeffs:
                 if c in r[1]:

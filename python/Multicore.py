@@ -1,112 +1,134 @@
-import os,multiprocessing,subprocess,time,stat
-import logging
-from functools import reduce
+"""Helpers for splitting scans across local cores or batch jobs."""
 
-def prepareScripts(outname,options,pois,njobs,nsteps):
-    if len(nsteps)==1:
-        total_nsteps=nsteps*len(pois)
-    assert len(nsteps)==len(pois)
-    from operator import mul
-    total_nsteps=reduce(mul,nsteps)
-    nsteps_job=total_nsteps//njobs
-    remainder=total_nsteps%njobs
-    first=0
-    if not '/' in outname:
-        outname='/'.join(['results',outname])
+from functools import reduce
+from operator import mul
+import logging
+import multiprocessing
+import os
+import stat
+import subprocess
+import time
+
+
+def prepareScripts(outname, options, pois, njobs, nsteps):
+    if len(nsteps) == 1:
+        nsteps = nsteps * len(pois)
+    assert len(nsteps) == len(pois)
+
+    total_nsteps = reduce(mul, nsteps)
+    nsteps_job = total_nsteps // njobs
+    remainder = total_nsteps % njobs
+    first = 0
+
+    if '/' not in outname:
+        outname = os.path.join('results', outname)
     if not os.path.exists(outname):
         os.makedirs(outname)
-    jobs=[]
+
+    jobs = []
+    options_dict = vars(options)
     for ijob in range(njobs):
-        jobname=outname+'/'+"job_{}".format(ijob)
-        last=first+nsteps_job
-        if remainder>0:
-            last+=1
-            remainder-=1
-        options_dict = vars(options)            
-        new_options={'method':'scan','first':first,'last':last,'njobs':1,'outname':jobname}
-        f=open(jobname+'.sh','w')
-        f.write('#!/usr/bin/env bash\n')
-        f.write('cd '+os.getcwd()+'\n')
-        f.write('./bin/eftfun.py')
-        for o in options_dict:
-            if not o in new_options:
-                if options_dict[o] is None:
+        jobname = os.path.join(outname, 'job_{}'.format(ijob))
+        last = first + nsteps_job
+        if remainder > 0:
+            last += 1
+            remainder -= 1
+        new_options = {
+            'method': 'scan',
+            'first': first,
+            'last': last,
+            'njobs': 1,
+            'outname': jobname,
+        }
+        with open(jobname + '.sh', 'w') as script:
+            script.write('#!/usr/bin/env bash\n')
+            script.write('cd ' + os.getcwd() + '\n')
+            script.write('./bin/eftfun.py')
+            for name, value in options_dict.items():
+                if name in new_options or value is None:
                     continue
-                if isinstance(options_dict[o],bool):
-                    if options_dict[o]:
-                        f.write(' --{}'.format(o))
+                if isinstance(value, bool):
+                    if value:
+                        script.write(' --{}'.format(name))
                 else:
-                    f.write(' --{} {}'.format(o,options_dict[o]))
-        for o in new_options:
-            f.write(' --{} {}'.format(o,new_options[o]))
-        f.write(' --parallel_job')
-        f.write(' --quiet')
-        f.write('\n')
-        f.write('touch {}.done\n'.format(jobname))
-        chmodX(jobname+'.sh')
+                    script.write(' --{} {}'.format(name, value))
+            for name, value in new_options.items():
+                script.write(' --{} {}'.format(name, value))
+            script.write(' --parallel_job --quiet\n')
+            script.write('touch {}.done\n'.format(jobname))
+        chmodX(jobname + '.sh')
         jobs.append(jobname)
-        first=last            
-        f.close()
-    os.makedirs(outname+'/combined')
-    f=open(outname+'/plot.sh','w')
-    f.write('#!/usr/bin/env bash\n')
-    f.write('cd '+os.getcwd()+'\n')
-    f.write('./bin/eftfun.py -i "{}" -m collect -p {}  -o {}'.format(' '.join([j+'.root' for j in jobs]),','.join(pois),outname+'/combined'))
-    f.close()
-    chmodX(outname+'/plot.sh')
+        first = last
+
+    combined = os.path.join(outname, 'combined')
+    os.makedirs(combined)
+    plot_script = os.path.join(outname, 'plot.sh')
+    with open(plot_script, 'w') as script:
+        script.write('#!/usr/bin/env bash\n')
+        script.write('cd ' + os.getcwd() + '\n')
+        script.write('./bin/eftfun.py -i "{}" -m collect -p {}  -o {}'.format(
+            ' '.join(j + '.root' for j in jobs),
+            ','.join(pois),
+            combined,
+        ))
+    chmodX(plot_script)
     return jobs
+
 
 def chmodX(fn):
     st = os.stat(fn)
     os.chmod(fn, st.st_mode | stat.S_IEXEC)
 
-def runParallel(parallel_jobs,cluster=None):
-    outfiles=[j.replace('.sh','.root') for j in parallel_jobs]
-    donefiles=[j.replace('.sh','.done') for j in parallel_jobs]
-    for l in donefiles:
-        if os.path.exists(l):
-            raise Exception('This job was already run (maybe try a clean directory?)',l.replace('.done',''))
 
-    submitJobs(parallel_jobs,donefiles,cluster)
-    for d in donefiles:
-        if not os.path.exists(d):
-            raise Exception('This job did not run?',d.replace('.done',''))
-    for o in outfiles:
-        if not os.path.exists(o):
-            raise Exception('Missing outfile',o)
+def runParallel(parallel_jobs, cluster=None):
+    outfiles = [j.replace('.sh', '.root') for j in parallel_jobs]
+    donefiles = [j.replace('.sh', '.done') for j in parallel_jobs]
+    for done in donefiles:
+        if os.path.exists(done):
+            raise Exception('This job was already run (maybe try a clean directory?)', done.replace('.done', ''))
+
+    submitJobs(parallel_jobs, donefiles, cluster)
+    for done in donefiles:
+        if not os.path.exists(done):
+            raise Exception('This job did not run?', done.replace('.done', ''))
+    for outfile in outfiles:
+        if not os.path.exists(outfile):
+            raise Exception('Missing outfile', outfile)
     return outfiles
 
-def submitJobs(scripts,outputs,cluster):
-    ncores=multiprocessing.cpu_count()
-    scripts_running=[]
-    expected_outputs=[]
-    scripts_to_submit=list(scripts)
-    outputs_to_expect=list(outputs)
-    while len(scripts_to_submit)>0 or len(scripts_running)>0 :
-        for script,output in zip(scripts_running,expected_outputs):
-            if os.path.exists(output):
-                scripts_running.remove(script)
-                expected_outputs.remove(output)
-                logging.info('finished '+script)
 
-        nsubmit=ncores-len(scripts_running)
-        nsubmit=min(len(scripts_to_submit),nsubmit)
-        for s,o in zip(scripts_to_submit[:nsubmit],outputs_to_expect[:nsubmit]):
-            scripts_to_submit.remove(s)
-            scripts_running.append(s)
-            expected_outputs.append(o)
-            outputs_to_expect.remove(o)
+def submitJobs(scripts, outputs, cluster):
+    ncores = multiprocessing.cpu_count()
+    running = []
+    expected = []
+    to_submit = list(scripts)
+    to_expect = list(outputs)
+    while to_submit or running:
+        for script, output in list(zip(running, expected)):
+            if os.path.exists(output):
+                running.remove(script)
+                expected.remove(output)
+                logging.info('finished ' + script)
+
+        nsubmit = min(len(to_submit), ncores - len(running))
+        for script, output in zip(to_submit[:nsubmit], to_expect[:nsubmit]):
+            to_submit.remove(script)
+            to_expect.remove(output)
+            running.append(script)
+            expected.append(output)
             if cluster is None:
-                runLocal(s)
-            elif cluster=='condor':
-                runCondor(s)
+                runLocal(script)
+            elif cluster == 'condor':
+                runCondor(script)
             else:
-                raise Exception('Cluster type '+c+' not implemented')
+                raise Exception('Cluster type ' + str(cluster) + ' not implemented')
         time.sleep(3)
 
-def runLocal(script):
-    logging.info('running '+script)
-    run = subprocess.Popen([script],stdout=None,stderr=None,stdin=None)        
 
-def runConodor(script):
+def runLocal(script):
+    logging.info('running ' + script)
+    subprocess.Popen([script], stdout=None, stderr=None, stdin=None)
+
+
+def runCondor(script):
     raise Exception('Not yet implemented')

@@ -1,24 +1,17 @@
+"""Experimental and theory uncertainties, including interpolation strings."""
+
 from ROOT import TMatrixDSym
 import Utils
 import logging
 import re
 
+
 def createUncertaintyFromCfg(reference,name,data,reco_level,is_bkg_unc=False,per_bin_width=True,isBkgUnc=False):
-
-    print ("reference: ", reference)
-    print ("data: ", data)
-    print ("name: ", name)
-
-
     coeff = "c"
-
-    # Using regular expressions to find the string inside curly braces
     if "meas" not in name:
        coeff = re.findall(r'\{(.*?)\}', name)[0]
+    logging.debug("uncertainty %s affecting %s", name, coeff)
 
-    # Extracted string
-    print ("coeff: ", coeff)
-    
 
     if '{' in name:
         affected=set(o.strip() for o in name[name.find('{')+1:name.find('}')].split())
@@ -114,16 +107,12 @@ def createUncertaintyFromCfg(reference,name,data,reco_level,is_bkg_unc=False,per
             releffect = []
             i = 0
             for e,s in zip(effect,reference.getNominal()):
-                #print ("effect: ", e)
                 if coeff == "sm" or "meas" in name:
                     releffect.append((e[0] / s, e[1] / s))
-                    #print ("reference.GetNominal ", s)
                 else:
-                    #print("reference.getLinearEffect ", reference.getLinearEffect(coeff,i))
                     eft = reference.getLinearEffect(coeff,i)
                     releffect.append((e[0] / eft, e[1] / eft))
                 i+=1
-            print ("releffect: ", releffect)
         elif free:
             releffect=effect
         else:
@@ -257,7 +246,6 @@ def getErrsFromYaml(reference,filename,err_label,rel=True):
 
     if not found:
         raise Exception("Did not find error label "+err_label+" in yaml")
-    f.close()
     if err_label is None:
         return [x**0.5 for x in total_errs2]
     else:

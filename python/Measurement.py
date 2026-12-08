@@ -1,3 +1,5 @@
+"""Measured spectra, covariances, and experimental uncertainties."""
+
 from ROOT import RooRealVar, TMatrixDSym, TH1F, RooArgList, RooFormulaVar
 from array import array
 import Utils

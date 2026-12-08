@@ -1,3 +1,5 @@
+"""ROOT plotting helpers for scans, pulls, correlations, and post-fit plots."""
+
 import ROOT,math
 from ROOT import Math
 from array import array
@@ -59,7 +61,7 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
     max_result = {}
 
     for itr,op in enumerate(operators):
-        print(op)
+        logging.debug(op)
 
         # make multi graph
         mg = ROOT.TMultiGraph()
@@ -72,9 +74,8 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
 
 
         for nu_val in [-1, 0, 1]:
-            print("nu_val = ", nu_val)
-            print("op = ", op)
-
+            logging.debug("nu_val =  %s", nu_val)
+            logging.debug("op =  %s", op)
             results = []
 
             variables = make_line(formula, op, nu_val)
@@ -103,26 +104,26 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
                 if op != "clq3": 
                     variables_copy[op] = x / 200 # Scale x to be in the range -10 to 10
 
-                #print (formula)
-                #print (variables_copy)
+                #logging.debug(formula)
+                #logging.debug(variables_copy)
                 result = eval(formula, variables_copy)
                 
                 rel_result = (result - nominal) / nominal * 100
             
                 #if x == 20:
-                    #print ("x= ", x)
-                    #print(formula)
-                    #print("x/20 = ", x / 20.0)
-                    #print("printing variables")
-                    # print (variables_copy)
-                    #print(result)
+                    #logging.debug("x= ", x)
+                    #logging.debug(formula)
+                    #logging.debug("x/20 = ", x / 20.0)
+                    #logging.debug("printing variables")
+                    # logging.debug(variables_copy)
+                    #logging.debug(result)
                 results.append(result)
                 if result < min_result[op]:
                     min_result[op] = rel_result
                 if result > max_result[op]:
                     max_result[op] = rel_result
 
-            #print ("min and max results: ", min_result, " and ", max_result)
+            #logging.debug("min and max results: ", min_result, " and ", max_result)
             
             if min_result[op] < 0:
                 graph.GetYaxis().SetRangeUser(min_result[op], max_result[op])
@@ -132,9 +133,9 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
             graph.SetTitle("{};X title;Y title");
 
             for i, result in enumerate(results):
-                #print (i, result)
+                #logging.debug(i, result)
                 if op != "clq3": 
-                    #print ("(i - 20) / 2. = ", (i - 20) / 2.)
+                    #logging.debug("(i - 20) / 2. = ", (i - 20) / 2.)
                     graph.SetPoint(i, (i - 20) / 200., result)
                 else: 
                     graph.SetPoint(i, (i - 20) / 20000., result)
@@ -145,7 +146,7 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
         multigraphs[op]= mg
     
     for op, mg in multigraphs.items():
-        print (op)
+        logging.debug(op)
 
         ci = pulls[op][0]
         ci_errors = (pulls[op][1], pulls[op][2])    
@@ -174,12 +175,11 @@ def canvasPredFormula(name, iBin,  formula, data, uncertainties, pulls, outfile,
 
        
 
-        print ("ci: ", ci)
-        print ("data[op]: ", data[op], " +- ",uncertainties[op][1])
-        print ("data['sm']: ", data['sm'], " +- ",uncertainties['sm'][1])
-        print ("data['meas']: ", data['meas'], " +- ",uncertainties['meas'][1])
-        print ("data['postfit']: ", data['postfit'], " +- ",uncertainties['postfit'][1])
-
+        logging.debug("ci:  %s", ci)
+        logging.debug("data[op]:  %s %s %s", data[op], " +- ", uncertainties[op][1])
+        logging.debug("data['sm']:  %s %s %s", data['sm'], " +- ", uncertainties['sm'][1])
+        logging.debug("data['meas']:  %s %s %s", data['meas'], " +- ", uncertainties['meas'][1])
+        logging.debug("data['postfit']:  %s %s %s", data['postfit'], " +- ", uncertainties['postfit'][1])
         # Calculate maximum and minimum values
         max_value = max(data["sm"] + data[op] + uncertainties["postfit"][1] , data["postfit"] + uncertainties["postfit"][1])
         min_value = min(data["sm"] - data[op] - uncertainties["postfit"][1] ,  data["postfit"] - uncertainties["postfit"][1])
@@ -659,7 +659,7 @@ def canvasPostfit(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile
     
 
 
-    print ("Canvas set up")
+    logging.debug("Canvas set up")
 
     c_1.cd()
     
@@ -672,7 +672,7 @@ def canvasPostfit(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile
 
     ymax=0.
     for h in data_prefit,pred_prefit,pred_postfit:
-        print (h.GetNbinsX())
+        logging.debug(h.GetNbinsX())
         for i in range(h.GetNbinsX()):
             ymax=max(ymax,h.GetBinContent(i+1)+h.GetBinError(i+1))
         
@@ -734,7 +734,7 @@ def canvasPostfit(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile
 
     pred_prefit.DrawCopy("e")
 
-    print (num_bins)
+    logging.debug(num_bins)
 
     #pred_prefit=ROOT.TGraphErrors(pred_prefit)
 
@@ -770,7 +770,7 @@ def canvasPostfit(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile
     leg.SetBorderSize(0)
 
     if  num_bins > 15:
-        print("Plotting lines")
+        logging.debug("Plotting lines")
         line1 = ROOT.TLine(0.3, 0, 0.3, 0.08)
         line2 = ROOT.TLine(0.6, 0, 0.6, 0.08)
         line3 = ROOT.TLine(0.75, 0, 0.75, 0.08)
@@ -820,7 +820,7 @@ def canvasPostfit(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile
         shifted_prefit.SetPointError(i, 0, y_error)
 
     # Update the graph to reflect the changes
-    print(aScale*pred_prefit.GetXaxis().GetTitleSize())
+    logging.debug(aScale*pred_prefit.GetXaxis().GetTitleSize())
 
     shifted_prefit.SetMarkerStyle(21)
     shifted_prefit.SetMarkerSize(1.3)
@@ -891,7 +891,7 @@ def canvasPostfit(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile
         shifted_data.SetPointError(i, 0, y_error)
 
     # Update the graph to reflect the changes
-    print(aScale*pred_prefit.GetXaxis().GetTitleSize())
+    logging.debug(aScale*pred_prefit.GetXaxis().GetTitleSize())
 
     shifted_data.SetMarkerStyle(21)
     shifted_data.SetMarkerSize(1.3)
@@ -969,7 +969,7 @@ def canvasRatio(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile,o
     if hasattr(ROOT, "SetAtlasStyle"):
         ROOT.SetAtlasStyle()
     else:
-        print("SetAtlasStyle is not defined in AtlasStyle.C")
+        logging.debug("SetAtlasStyle is not defined in AtlasStyle.C")
 
     # Setup Canvas 
     x1 = 0.04
@@ -999,7 +999,7 @@ def canvasRatio(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile,o
     c_1.SetFillStyle(0)
 
 
-    print ("Canvas set up")
+    logging.debug("Canvas set up")
 
     c_1.cd()
 
@@ -1011,7 +1011,7 @@ def canvasRatio(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile,o
 
     ymax=0.
     for h in data_prefit,pred_prefit,pred_postfit:
-        print (h.GetNbinsX())
+        logging.debug(h.GetNbinsX())
         for i in range(h.GetNbinsX()):
             ymax=max(ymax,h.GetBinContent(i+1)+h.GetBinError(i+1))
         
@@ -1065,7 +1065,7 @@ def canvasRatio(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile,o
 
     pred_prefit.DrawCopy("e")
 
-    print (num_bins)
+    logging.debug(num_bins)
 
     #pred_prefit=ROOT.TGraphErrors(pred_prefit)
 
@@ -1101,7 +1101,7 @@ def canvasRatio(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile,o
     leg.SetBorderSize(0)
 
     if  num_bins > 15:
-        print("Plotting lines")
+        logging.debug("Plotting lines")
         line1 = ROOT.TLine(0.3, 0, 0.3, 0.15)
         line2 = ROOT.TLine(0.6, 0, 0.6, 0.15)
         line3 = ROOT.TLine(0.75, 0, 0.75, 0.15)
@@ -1146,7 +1146,7 @@ def canvasRatio(name,data_prefit,data_postfit,pred_prefit,pred_postfit,outfile,o
 
     
     # Update the graph to reflect the changes
-    print(aScale*pred_prefit.GetXaxis().GetTitleSize())
+    logging.debug(aScale*pred_prefit.GetXaxis().GetTitleSize())
 
 
     prefit_ratio.SetMarkerStyle(21)
@@ -1275,7 +1275,7 @@ def canvasPulls(name,pars,pulls,outfile,outfolder,pois=False,rescale=False):
     if hasattr(ROOT, "SetAtlasStyle"):
         ROOT.SetAtlasStyle()
     else:
-        print("SetAtlasStyle is not defined in AtlasStyle.C")
+        logging.debug("SetAtlasStyle is not defined in AtlasStyle.C")
     
     pars=[t for t in pars if t in pulls]
     if len(pars)==0:
@@ -1354,7 +1354,7 @@ def canvasCorrelation(name,h,outfile,outfolder,log=False):
     if hasattr(ROOT, "SetAtlasStyle"):
         ROOT.SetAtlasStyle()
     else:
-        print("SetAtlasStyle is not defined in AtlasStyle.C")
+        logging.debug("SetAtlasStyle is not defined in AtlasStyle.C")
     
     
     ROOT.gStyle.SetPalette(ROOT.kThermometer);
@@ -1381,8 +1381,7 @@ def canvasCorrelation(name,h,outfile,outfolder,log=False):
     if "elmu" not in outfolder and "mu" in outfolder:
         sampleText = r"pp \rightarrow \mu^{\pm} \nu"
         
-    print ("outfile: ", outfolder)
-        
+    logging.debug("outfile:  %s", outfolder)
     myText(0.6, 0.86, 1, 0.042, sampleText )
     printAndSave(c,outfile,outfolder)
 
@@ -1410,7 +1409,7 @@ def canvasImpactsPage(pulls,impacts,poi,outfile,outfolder,max_impact,pars,number
     relmax=0.8
     rescale=relmax*xmax/max_impact
     for i,imp in enumerate(pars):
-        print(imp,impacts[imp])
+        logging.debug(imp,impacts[imp])
         hdown.SetBinContent(n-i,impacts[imp][0]*rescale)
         hdown.GetXaxis().SetBinLabel(n-i,imp)
         hup.SetBinContent(n-i,impacts[imp][1]*rescale)
@@ -1550,7 +1549,7 @@ def SetAtlasStyle():
     atlasStyle = AtlasStyle()
     ROOT.gROOT.SetStyle("ATLAS")
     ROOT.gROOT.ForceStyle()
-    print("\nApplying ATLAS style settings...\n")
+    logging.debug("\nApplying ATLAS style settings...\n")
 
 def myText(x,y,color,size, text):
 
@@ -1642,7 +1641,7 @@ def myTGraphErrorsDivide(g1, g2):
     n2 = g2.GetN()
 
     if n1 != n2:
-        print("Vectors do not have the same number of entries!")
+        logging.debug("Vectors do not have the same number of entries!")
         return None
 
     g3 = ROOT.TGraphErrors()
@@ -1655,7 +1654,7 @@ def myTGraphErrorsDivide(g1, g2):
         g2.GetPoint(i, x2, y2)
 
         if x1 != x2:
-            print("x1 and x2 do not match!")
+            logging.debug("x1 and x2 do not match!")
             continue
 
         dx1 = g1.GetErrorX(i)
