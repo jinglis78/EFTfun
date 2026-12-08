@@ -1,16 +1,18 @@
 #!/usr/bin/env python
+"""EFT-FUN driver: build a RooFit model from config files and run a fit method."""
 import sys
 sys.path.insert(0, '../python')
 sys.path.insert(0, 'python')
 import MyConfigParser
-from ROOT import TFile,RooWorkspace,gROOT,TCanvas,RooFit,RooMsgService
+from ROOT import TFile, RooWorkspace, gROOT, TCanvas, RooFit, RooMsgService
 from optparse import OptionParser
-import re,os,time,math
+import re, os, time, math
 from subprocess import call
 from glob import glob
 import logging
 import yaml
 gROOT.SetBatch(True)
+
 
 def main():    
     parser = OptionParser()
@@ -121,10 +123,81 @@ def main():
         parser.print_help()
         logging.warning('need poi')
     else:
-        fit(options,options.config,options.outname,options.method,options.poi,options.scanrange,options.nsteps,options.ntoys,options.asimov,options.linear,options.quad,options.deactivate_uncertainties,options.constant,options.set_initial,options.quiet,options.write_more,options.force,options.override,options.measurements,options.repara,options.groups,options.robust,options.offset,options.implicitscan,options.conts1d,options.conts2d,options.njobs,options.cluster,options.first,options.last,options.parallel_job,options.doBigFit,options.do95)
+        fit(options)
 
 
-def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,quad,deactivate_uncertainties,constant,set_initial,quiet,write_more,force,override,measurements_included,repara,groups,robust,offset,implicitscan,conts1d,conts2d,njobs,cluster,first,last,parallel_job,doBigFit,do95s):
+def grouping_from_option(groups):
+    if groups is None:
+        return []
+    return [g.split(',') for g in groups.split(':')]
+
+
+def write_pca_hists(outfile, result, plot=False, outname=None):
+    import Plotting
+    h_cov, h_corr, h_ev, h_ev_abs, hs_effects = result
+    outfile.cd()
+    for h in h_cov, h_corr, h_ev, h_ev_abs:
+        h.Write()
+    for ev in hs_effects:
+        for h in ev:
+            h.Write()
+    if plot:
+        Plotting.canvasCorrelation('h_cov', h_cov, outfile, outname)
+        Plotting.canvasCorrelation('h_corr', h_corr, outfile, outname)
+        Plotting.canvasCorrelation('h_ev', h_ev, outfile, outname)
+
+
+def log_minos_pulls(title, parameter_list, pulls):
+    """Log MINOS (val, lo, hi) results. Preserves the original nested-loop printing."""
+    import Utils
+    logging.info(title)
+    for t in parameter_list:
+        if t.GetName() in pulls:
+            for key, values in pulls.items():
+                formatted_pulls = []
+                for p in values:
+                    if math.isinf(p):
+                        formatted_pulls.append('999999')
+                    else:
+                        formatted_pulls.append(Utils.round2(p))
+            formatted_string = '{} = {}_{{ {} }}^{{ {} }}'.format(key, *formatted_pulls)
+            logging.info(formatted_string)
+
+
+
+def fit(options):
+    """Load configs, build the likelihood, and run the requested method."""
+    config = options.config
+    outname = options.outname
+    method = options.method
+    poi = options.poi
+    scanrange = options.scanrange
+    nsteps = options.nsteps
+    ntoys = options.ntoys
+    asimov = options.asimov
+    linear = options.linear
+    quad = options.quad
+    deactivate_uncertainties = options.deactivate_uncertainties
+    constant = options.constant
+    set_initial = options.set_initial
+    quiet = options.quiet
+    write_more = options.write_more
+    force = options.force
+    override = options.override
+    measurements_included = options.measurements
+    repara = options.repara
+    groups = options.groups
+    robust = options.robust
+    offset = options.offset
+    implicitscan = options.implicitscan
+    conts1d = options.conts1d
+    conts2d = options.conts2d
+    njobs = options.njobs
+    cluster = options.cluster
+    first = options.first
+    last = options.last
+    parallel_job = options.parallel_job
+    doBigFit = options.doBigFit
 
     if not '/' in outname:
         outname='results/'+outname
@@ -989,40 +1062,9 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
         print ("pullsEachNP: ", pullsEachNP)
         
         
-        logging.info('Results when floating all (MINOS errors)')
-        for t in theory.coeffs+theory.thetas:
-            if t.GetName() in pulls:
-                # Assuming pullsEach is a dictionary containing values for t.GetName()
-                for key, values in pulls.items():
-                    # Checking for infinity and formatting the pulls accordingly
-                    formatted_pulls = []
-                    for p in values:
-                        if math.isinf(p):
-                            formatted_pulls.append("999999")
-                        else:
-                            formatted_pulls.append(Utils.round2(p))
-
-                # Constructing the formatted string
-                formatted_string = '{} = {}_{{ {} }}^{{ {} }}'.format(key, *formatted_pulls)
-                logging.info(formatted_string)
-                
-        if len(pullsEach)>0:
-            logging.info('Results when setting all but one poi to zero (MINOS errors)')
-        for t in theory.coeffs:
-            if t.GetName() in pullsEach:
-                # Assuming pullsEach is a dictionary containing values for t.GetName()
-                for key, values in pullsEach.items():
-                    # Checking for infinity
-                    formatted_pulls = []
-                    for p in values:
-                        if math.isinf(p):
-                            formatted_pulls.append("999999") # If p is infinity, just append the string "\infty"
-                        else:
-                            formatted_pulls.append(Utils.round2(p))  # Otherwise, round the value normally
-                
-                # Constructing the formatted string
-                formatted_string = '{} = {}_{{ {} }}^{{ {} }}'.format(key, *formatted_pulls)
-                logging.info(formatted_string)
+        log_minos_pulls('Results when floating all (MINOS errors)', theory.coeffs + theory.thetas, pulls)
+        if len(pullsEach) > 0:
+            log_minos_pulls('Results when setting all but one poi to zero (MINOS errors)', theory.coeffs, pullsEach)
 
         Plotting.canvasPulls('c_pulls',theory.getThetaNames(),pulls,outfile=f,outfolder=outname)
         Plotting.canvasPulls('c_bestfit_all',theory.getCoeffNames(),pulls,outfile=f,outfolder=outname,pois=True,rescale=True)
@@ -1055,49 +1097,11 @@ def fit(options,config,outname,method,poi,scanrange,nsteps,ntoys,asimov,linear,q
         ftxt.close()
 
     elif method=='pca':
-        if groups==None:
-            grouping=[]
-        else:
-            grouping=[g.split(',') for g in groups.split(":")]
-        h_cov,h_corr,h_ev,h_ev_abs,hs_effects=combination.PCA(grouping)
-        f.cd()
-        for h in h_cov,h_corr,h_ev,h_ev_abs:
-            h.Write()
-        for ev in hs_effects:
-            for h in ev:
-                h.Write()
-                
+        write_pca_hists(f, combination.PCA(grouping_from_option(groups)))
     elif method=='scalepca':
-        if groups==None:
-            grouping=[]
-        else:
-            grouping=[g.split(',') for g in groups.split(":")]
-        h_cov,h_corr,h_ev,h_ev_abs,hs_effects=combination.scalePCA(grouping)
-        f.cd()
-        for h in h_cov,h_corr,h_ev,h_ev_abs:
-            h.Write()
-        for ev in hs_effects:
-            for h in ev:
-                h.Write()
-        Plotting.canvasCorrelation('h_cov',h_cov,f,outname)
-        Plotting.canvasCorrelation('h_corr',h_corr,f,outname)
-        Plotting.canvasCorrelation('h_ev',h_ev,f,outname)
-        
+        write_pca_hists(f, combination.scalePCA(grouping_from_option(groups)), plot=True, outname=outname)
     elif method=='pdfpca':
-        if groups==None:
-            grouping=[]
-        else:
-            grouping=[g.split(',') for g in groups.split(":")]
-        h_cov,h_corr,h_ev,h_ev_abs,hs_effects=combination.pdfPCA(grouping)
-        f.cd()
-        for h in h_cov,h_corr,h_ev,h_ev_abs:
-            h.Write()
-        for ev in hs_effects:
-            for h in ev:
-                h.Write()
-        Plotting.canvasCorrelation('h_cov',h_cov,f,outname)
-        Plotting.canvasCorrelation('h_corr',h_corr,f,outname)
-        Plotting.canvasCorrelation('h_ev',h_ev,f,outname)
+        write_pca_hists(f, combination.pdfPCA(grouping_from_option(groups)), plot=True, outname=outname)
     else:
         raise Exception("unkown method "+method)
     

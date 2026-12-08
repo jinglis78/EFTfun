@@ -1,3 +1,4 @@
+"""Unfolded or reco-level measurement: central values, covariance, experimental uncertainties."""
 from ROOT import RooRealVar, TMatrixDSym, TH1F, RooArgList, RooFormulaVar
 from array import array
 import Utils
@@ -6,6 +7,7 @@ import re
 import logging
 
 class Measurement:
+    """One measured distribution (bins, covariance or Poisson counts, named systematics)."""
     def __init__(self, name, nbins=None, measured=None, covariance=None, per_bin_width=False,binning=None,reco_level=False,theory=None,blind=None,binlabels=None):
         self.name=name
         self.nbins=nbins

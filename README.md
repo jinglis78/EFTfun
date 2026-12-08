@@ -1,83 +1,73 @@
-##  Performing CCDY Fits
+# EFT-FUN for CCDY fits
 
-Setting up the environment:
+This repository is the EFT fitter used for the ATLAS charged-current Drell–Yan (CCDY) SMEFT analysis. It builds a RooFit likelihood from unfolded (or reco-level) measurements and EFT templates, then fits Wilson coefficients.
+
+## Setup
+
+On lxplus / ATLAS:
+
 ```
 setupATLAS
-source ROOTstart.sh 
-```
-Running the fit, e.g:
-```
-source scripts/CCDY_u35_1d_22-11-24.sh
-```
-The running script should perform six fits: linear and linear+quadratic electron, muon, and combined.
-These should be saved in e.g `/results/u35_22-11-24/`, under six different sub directories:
-`mT_elmu` , `mT_el`, `mT_mu`, `mT_elmu_lin`, `mT_el_lin`, `mT_mu_lin`. 
-
-The `mt_elmu` fit should contain a `--doBigFit` argument, in order to produce the cross-section vs Wilson coefficient plots. 
-
-The fitpulls methods should have `pullsEachNP` enabled in order for the NP pulls to be produced when varying each Wilson coefficient one at a time. The prefit-postfit comparison and pulls on Wilson coefficients (`pullsEach`) should always be produced, along with the correlation matrix for the Wilson coefficients.
-
-Setting up the environment:
-```
-setupATLAS
-source ROOTstart.sh 
-```
-Building config files:
-
-The script `processing/configMaker.py` can be used to generate a folder in `configs` which contains all the relevent fit configs. 
-The script will use base templates in `templates` to make the configs. It is important to specify `name` as something unique, as this
-determines the name of the config folder, running scripts, and results folder. 
-
-It is imprtant the template config's are correct. The line in the `[Measurement]` section under `#data` should be equal to the measurement.
-
-Producing Measurement Uncertainties:
-
-The measurement uncertainties are can be produced using `processing/measProc.py`. There are instructions on how to use this at the top of the file. 
-
-## Git Workflow
-Once you have made a change, perform the following commands to add the change and push it to the CCDY branch:
-```
-git status
-git add .
-git commit -m "Message describing change"
-git push origin CCDY
-```
-##  General Information
-EFT Fitter for UNfolded measurements -- now also fitting reco measurements.
-
-For help:
-```
-./bin/eftfun.py
+source ROOTstart.sh
 ```
 
-Prerequisites: python2.7, ROOT6 with RooFit (ideally ROOT 6.24 or newer), optionally YODA (typically installed with [Rivet](https://rivet.hepforge.org/trac/wiki/GettingStarted))
+Needs Python 3 with ROOT 6 (RooFit). Run commands from the repository root.
 
-Config templates with explanations and examples:
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `bin/eftfun.py` | Command-line driver: load configs, build the model, run a method |
+| `python/` | Likelihood (`Combination`), measurements, predictions, plotting |
+| `processing/` | Build config folders and measurement-uncertainty snippets |
+| `configs/CCDY_*` | Fit configs (one folder per campaign / systematic variation) |
+| `scripts/CCDY_*` | Shell wrappers that call `eftfun.py` |
+| `plotting/` | Extra pull / PCA / DYTurbo plots after a fit |
+
+The fitter prediction is SM + linear EFT + quadratic EFT (optional `--linear` or `--quad` to keep only one piece). Unfolded channels use a multivariate Gaussian; reco-level channels use Poisson bins.
+
+## Run an existing CCDY fit
+
+Example (six fits: electron, muon, combined × linear+quadratic and linear-only):
+
 ```
-configs/TopCfgTemplate.cfg
-configs/MeasurementCfgTemplate.cfg
+source scripts/CCDY_u35_1d_DYTurbo_baseline_measNP/main.sh
 ```
 
-[Tutorial](https://gitlab.cern.ch/eft-tools/eft-fun/blob/master/EFTfit.md) (might be outdated in parts)
+Outputs go under `results/` (gitignored). Combined `mt_elmu` should be run with `--doBigFit` when you want per-bin cross-section vs Wilson-coefficient plots. `fitpulls` should produce:
 
-Fitting Examples:
+- prefit / postfit comparison
+- Wilson-coefficient pulls (`pullEach`)
+- NP pulls vs each Wilson coefficient (`pullEachNP`)
+- Wilson-coefficient correlation matrix
+
+Older config files are still named `Tutorial_*.cfg` because they were generated from the original template; they are CCDY mT (and related) configs, not the removed WW tutorial.
+
+## Generate a new config set
+
+Edit `processing/configMaker.py` defaults or pass flags:
+
 ```
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m fit -c all -o example1
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m fit -c all -p cW,cHDD,cHWB,cll1,cHl3 -l -o example2
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m fit -c all -p cW,cHDD,cHWB,cll1,cHl3 -l -d ".*mcstat.*" -o example3
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m pulls -c all -o example4
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m pulls -c all -p cW,cHDD,cHWB,cll1,cHl3 -l -o example5
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -o example6
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -w -o example7
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -d all -o example8
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -r 5 -o example9
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -r -10:15 -n 500 -o example10
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -a -o example11
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW,cll1 -c all -l -o example12
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m profilelikelihood -p cW -c all -o example13
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m workspace -l -o example14
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m workspace -l --override measurements:Measurement.stat_unc_threshold=-1 -o example15
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m pca -l -o example16
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -n 10 -t 400 -o example17
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m scan -p cW -c all -n 10 -t 400 -o example18 --njobs 8
-./bin/eftfun.py -i configs/ATLAS_WW_2019/SMEFTexample.cfg -m impacts -c all -p cW -o example19
+python processing/configMaker.py --name my_tag --templates DYTurbo_68
+```
+
+`--name` must be unique: it names `configs/CCDY_u35_1d_<name>/`, `scripts/CCDY_u35_1d_<name>/`, and the results folder. Templates live in `processing/templates/`. In each `[Measurement]` section, the `#data` / `measured` line must match the measurement you intend to fit.
+
+Measurement uncertainty tables can be turned into config snippets with `processing/measProc.py` (usage is at the top of that file).
+
+## Driver methods
+
+```
+./bin/eftfun.py -h
+```
+
+Typical CCDY usage:
+
+```
+./bin/eftfun.py -i configs/CCDY_u35_1d_DYTurbo_baseline_measNP/Tutorial_elmu.cfg \
+  -o results/u35_DYTurbo_baseline_measNP/mt_elmu -m fitpulls --doBigFit
+./bin/eftfun.py -i configs/CCDY_u35_1d_DYTurbo_baseline_measNP/Tutorial_elmu.cfg \
+  -o results/u35_DYTurbo_baseline_measNP/mt_elmu_lin -m fitpulls --linear
+```
+
+Other methods: `fit`, `pulls`, `scan`, `pca`, `scalepca`, `pdfpca`, `workspace`, `impacts`.

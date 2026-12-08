@@ -1,3 +1,4 @@
+"""Helpers that write CCDY config variants (clipping, data, scale PCA) and run scripts."""
 import re
 import os
 import ROOT

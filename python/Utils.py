@@ -1,3 +1,4 @@
+"""File I/O helpers, histogram readers, and small numeric utilities."""
 import math,re,os
 from glob import glob
 import logging

@@ -1,3 +1,4 @@
+"""SM plus linear and quadratic EFT templates for one measurement."""
 from ROOT import RooFormulaVar, RooArgList, RooRealVar, TH1F, TH2F
 from math import log,sqrt
 from array import array
@@ -9,6 +10,7 @@ import logging
 from Background import Background
 
 class Prediction:
+    """Predicted yield: SM + Wilson-coefficient effects + optional reco backgrounds."""
     def __init__(self,name,theory,nbins=None, sm=None, per_bin_width=False,binning=None,blind=None,binlabels=None):
         self.default_range=(-1e9,1e9)
         self.name=name

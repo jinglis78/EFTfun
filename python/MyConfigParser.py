@@ -1,3 +1,4 @@
+"""Config parser that consumes options as they are used, plus wildcard expansion."""
 from configparser import ConfigParser,SafeConfigParser
 from collections import OrderedDict
 import itertools,re

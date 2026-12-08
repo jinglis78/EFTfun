@@ -1,187 +1,201 @@
-from ROOT import RooMultiVarGaussian, RooArgList, RooFormulaVar, RooArgSet, TGraph, RooProdPdf, RooFit, RooGaussian, TFile, RooWorkspace, RooDataSet, RooStats, RooFit, RooCmdArg, TH2F, RooPoisson, TMatrixDSym, TH1D, TH2D, TCanvas, TRandom3, RooMsgService, Math, RooMinimizer
-from ROOT.RooStats import ModelConfig,ProfileLikelihoodCalculator,HybridCalculator,FrequentistCalculator,HypoTestInverter,ProfileLikelihoodTestStat
-import itertools,re,math
-import Utils
+"""Likelihood, minimisation, scans, and pull methods for a measurement combination."""
 
-import io
-import sys
-import os, stat
+from ROOT import (
+    RooMultiVarGaussian, RooArgList, RooFormulaVar, RooArgSet, RooProdPdf,
+    RooFit, RooGaussian, RooWorkspace, RooDataSet, TH2F, RooPoisson,
+    TMatrixDSym, TRandom3, RooMsgService, RooMinimizer,
+)
+from ROOT.RooStats import ModelConfig, ProfileLikelihoodCalculator
+import itertools
+import re
+import math
 import logging
 
+import Utils
+
+
 class Combination:
-    def __init__(self, theory=None, predictions=None,measurements=None,name='test',verbose=True,correlated_measurements=[],robust=1):
+    """RooFit model for one or more unfolded (MV Gaussian) or reco (Poisson) measurements."""
 
-        self.name=name
-        self.theory=theory
-        self.verbose=verbose
+    def __init__(self, theory=None, predictions=None, measurements=None, name='test', verbose=True, correlated_measurements=None, robust=1):
+        self.name = name
+        self.theory = theory
+        self.verbose = verbose
+        self.predictions = predictions
+        self.measurements = measurements
+        self.robust = int(robust)
+        self.maxreprofile = 3
+        correlated_measurements = correlated_measurements or []
+        logging.info('minimizer robustness level: %s', self.robust)
 
-        self.predictions=predictions
-        self.measurements=measurements
+        assert len(predictions) == len(measurements)
+        self._rescale_covariances()
 
-        self.robust=int(robust)
-        
-        print (self.robust)
-        
-        self.maxreprofile=3
-      
-        assert len(predictions)==len(measurements)
-        for p,m in zip(predictions,measurements):
-            if m.reco_level or m.getCov()==None:
+        self.mvgaussians = []
+        self.poissons = []
+        self.corrected_predictions = []
+        self.data = RooArgSet()
+        self._add_uncorrelated_pdfs(correlated_measurements)
+        if correlated_measurements:
+            self._add_combined_covariance_pdf(correlated_measurements)
+        else:
+            self.combined_cov = None
+
+        self._build_likelihood()
+        self._freeze_unused_coefficients()
+        self.last_scan_range = None
+        self.all_results = None
+
+    def _rescale_covariances(self):
+        """Rescale unfolded measurements so covariance determinants are numerically usable."""
+        for prediction, measurement in zip(self.predictions, self.measurements):
+            if measurement.reco_level or measurement.getCov() is None:
                 continue
-            det=m.getCov().Determinant()
-            while det>10e20 or det==float('+inf'):
-                logging.info('Huge covariance matrix determinant ({}: {}) rescaling measurement and prediction by 0.1')
-                p.scale(0.1)
-                m.scale(0.1)
-                det=m.getCov(redo=True).Determinant()
-                logging.info('New determinant: '+str(det))
-            while det<10e-20:
-                logging.info('Tiny covariance matrix determinant ({}: {}) rescaling measurement and prediction by 10'.format(m.name,det))
-                p.scale(10)
-                m.scale(10)
-                det=m.getCov(redo=True).Determinant()
-                logging.info('New determinant: '+str(det))
-            if det<=1e-200:
-                raise Exception("Covariance degenerate")
+            det = measurement.getCov().Determinant()
+            while det > 10e20 or det == float('+inf'):
+                logging.info('Huge covariance matrix determinant (%s: %s) rescaling measurement and prediction by 0.1', measurement.name, det)
+                prediction.scale(0.1)
+                measurement.scale(0.1)
+                det = measurement.getCov(redo=True).Determinant()
+                logging.info('New determinant: ' + str(det))
+            while det < 10e-20:
+                logging.info('Tiny covariance matrix determinant ({}: {}) rescaling measurement and prediction by 10'.format(measurement.name, det))
+                prediction.scale(10)
+                measurement.scale(10)
+                det = measurement.getCov(redo=True).Determinant()
+                logging.info('New determinant: ' + str(det))
+            if det <= 1e-200:
+                raise Exception('Covariance degenerate')
 
+    def _prediction_mean_vector(self, prediction, measurement, dest):
+        """Fill dest with predicted means, subtracting NP corrections when present."""
+        for i, (pred, correction) in enumerate(zip(prediction.getPredictionFormulas(), measurement.getMeasurementCorrection())):
+            if correction is not None:
+                self.corrected_predictions.append(
+                    RooFormulaVar('corrected_prediction_{}_{}'.format(measurement.name, i), '@0-@1', RooArgList(pred, correction))
+                )
+                dest.add(self.corrected_predictions[-1])
+            else:
+                dest.add(pred)
 
-        self.mvgaussians=[]
-        self.poissons=[]
-        self.corrected_predictions=[]
-        self.data=RooArgSet()
-        for prediction,measurement in zip(predictions,measurements):
+    def _add_uncorrelated_pdfs(self, correlated_measurements):
+        """Add Poisson (reco) or multivariate Gaussian (unfolded) terms for each measurement."""
+        for prediction, measurement in zip(self.predictions, self.measurements):
             if measurement.reco_level:
                 if measurement.name in correlated_measurements:
-                    logging.warning(measurement.name+' is in correlated_measurements but this has no effect on reco level')
-                for ibin,(p,n) in enumerate(zip(prediction.getPredictionFormulas(),measurement.central_values)):
-                    self.data.add(n)
-                    self.poissons+=[RooPoisson(measurement.name+"_bin"+str(ibin)+"_poisson",measurement.name+"_bin"+str(ibin)+"_poisson",n,p,True)]
+                    logging.warning(measurement.name + ' is in correlated_measurements but this has no effect on reco level')
+                for ibin, (pred, observed) in enumerate(zip(prediction.getPredictionFormulas(), measurement.central_values)):
+                    self.data.add(observed)
+                    self.poissons.append(RooPoisson(
+                        measurement.name + '_bin' + str(ibin) + '_poisson',
+                        measurement.name + '_bin' + str(ibin) + '_poisson',
+                        observed, pred, True
+                    ))
             elif measurement.name not in correlated_measurements:
-                muVec=RooArgList()
-                for i,(p,c) in enumerate(zip(prediction.getPredictionFormulas(),measurement.getMeasurementCorrection())):
-                    if c!=None:
-                        self.corrected_predictions+=[RooFormulaVar("corrected_prediction_{}_{}".format(measurement.name,i),"@0-@1", RooArgList(p,c))]
-                        muVec.add(self.corrected_predictions[-1])
-                    else:
-                        muVec.add(p)
-                xVec=RooArgList()
-                for x in measurement.central_values:
-                    xVec.add(x)
-                self.data.add(xVec)
-                self.mvgaussians+=[RooMultiVarGaussian(measurement.name+"_mvgaussian",measurement.name+"_mvgaussian", xVec, muVec,measurement.getCov())]
+                mu_vec = RooArgList()
+                self._prediction_mean_vector(prediction, measurement, mu_vec)
+                x_vec = RooArgList()
+                for observed in measurement.central_values:
+                    x_vec.add(observed)
+                self.data.add(x_vec)
+                self.mvgaussians.append(RooMultiVarGaussian(
+                    measurement.name + '_mvgaussian',
+                    measurement.name + '_mvgaussian',
+                    x_vec, mu_vec, measurement.getCov()
+                ))
 
-        if len(correlated_measurements)>0:
-            logging.info('combining covariance matrices of:')
-            for m in measurements:
-                logging.info("{} ({} bins)".format(m.name,m.nbins))
-            combined_muVec=RooArgList()
-            combined_xVec=RooArgList()
-            combined_nbins=sum([m.nbins for m in measurements if m.name in correlated_measurements])
-            combined_cov=TMatrixDSym(combined_nbins)
-            combined_ibin=0
-            combined_measured=[]
-            correlated_uncertainty_names=set()
-            for m1 in measurements:
-                for u in list(m1.uncertainties.values()):
-                    if u.uncorr or u.with_nuis_par:
-                        continue
-                    for m2 in measurements:
-                        if m2==m1:
-                            continue
-                        if u.name in list(m2.uncertainties.keys()) and not u.uncorr and not u.with_nuis_par:
-                            correlated_uncertainty_names.add(u.name)
-            correlated_uncertainties={}
-            for u in correlated_uncertainty_names:
-                correlated_uncertainties[u]=[]
-            
-            print ("correlated_uncertainty_names: ",correlated_uncertainty_names)
-
-            for prediction,measurement in zip(predictions,measurements):
-                if measurement.name not in correlated_measurements:
+    def _shared_covariance_uncertainty_names(self):
+        names = set()
+        for m1 in self.measurements:
+            for uncertainty in list(m1.uncertainties.values()):
+                if uncertainty.uncorr or uncertainty.with_nuis_par:
                     continue
-                for i,(p,c) in enumerate(zip(prediction.getPredictionFormulas(),measurement.getMeasurementCorrection())):
-                    if c!=None:
-                        self.corrected_predictions+=[RooFormulaVar("corrected_prediction_{}_{}".format(measurement.name,i),"@0-@1", RooArgList(p,c))]
-                        combined_muVec.add(self.corrected_predictions[-1])
-                    else:
-                        combined_muVec.add(p)
-                for x in measurement.central_values:
-                    combined_xVec.add(x)
-                combined_cov.SetSub(combined_ibin,combined_ibin,measurement.getCov(exclude=correlated_uncertainty_names))
-                combined_ibin+=measurement.nbins
-                found=[]
-                for u in list(measurement.uncertainties.values()):
-                    if u.name in correlated_uncertainty_names:
-                        correlated_uncertainties[u.name]+=[e*n for e,n in zip(u.getRelEffectSym(),measurement.getNominal())]
-                        found+=[u.name]
-                for uname in correlated_uncertainty_names:
-                    if not uname in found:
-                        correlated_uncertainties[uname]+=[0.]*measurement.nbins
-                    
-                combined_measured+=measurement.getNominal()
+                for m2 in self.measurements:
+                    if m2==m1:
+                        continue
+                    if uncertainty.name in list(m2.uncertainties.keys()) and not uncertainty.uncorr and not uncertainty.with_nuis_par:
+                        names.add(uncertainty.name)
+        return names
 
-            for uname in correlated_uncertainties:
-                u=correlated_uncertainties[uname]
-                logging.info("adding correlated uncertainty "+str(uname))
-                logging.info(','.join([str(x/n) if n!=0 else 0 for x,n in zip(u,combined_measured)]))
-                for i in range(combined_nbins):
-                    for j in range(combined_nbins):
-                        combined_cov[i,j]=combined_cov[i][j]+u[i]*u[j]
-            self.data.add(combined_xVec)
-            combined_corr=TMatrixDSym(combined_nbins)
+    def _add_combined_covariance_pdf(self, correlated_measurements):
+        """Stitch unfolded measurements that share named experimental uncertainties."""
+        logging.info('combining covariance matrices of:')
+        for measurement in self.measurements:
+            logging.info('{} ({} bins)'.format(measurement.name, measurement.nbins))
+
+        combined_mu_vec = RooArgList()
+        combined_x_vec = RooArgList()
+        combined_nbins = sum(m.nbins for m in self.measurements if m.name in correlated_measurements)
+        combined_cov = TMatrixDSym(combined_nbins)
+        combined_ibin = 0
+        combined_measured = []
+        correlated_uncertainty_names = self._shared_covariance_uncertainty_names()
+        correlated_uncertainties = {name: [] for name in correlated_uncertainty_names}
+        logging.info('correlated_uncertainty_names: %s', correlated_uncertainty_names)
+
+        for prediction, measurement in zip(self.predictions, self.measurements):
+            if measurement.name not in correlated_measurements:
+                continue
+            self._prediction_mean_vector(prediction, measurement, combined_mu_vec)
+            for observed in measurement.central_values:
+                combined_x_vec.add(observed)
+            combined_cov.SetSub(combined_ibin, combined_ibin, measurement.getCov(exclude=correlated_uncertainty_names))
+            combined_ibin += measurement.nbins
+            found = []
+            for uncertainty in list(measurement.uncertainties.values()):
+                if uncertainty.name in correlated_uncertainty_names:
+                    correlated_uncertainties[uncertainty.name] += [
+                        effect * nominal for effect, nominal in zip(uncertainty.getRelEffectSym(), measurement.getNominal())
+                    ]
+                    found.append(uncertainty.name)
+            for uname in correlated_uncertainty_names:
+                if uname not in found:
+                    correlated_uncertainties[uname] += [0.] * measurement.nbins
+            combined_measured += measurement.getNominal()
+
+        for uname, effects in correlated_uncertainties.items():
+            logging.info('adding correlated uncertainty ' + str(uname))
+            logging.info(','.join(str(x / n) if n != 0 else 0 for x, n in zip(effects, combined_measured)))
             for i in range(combined_nbins):
                 for j in range(combined_nbins):
-                    combined_corr[i,j]=combined_cov[i][j]/(combined_cov[i][i]*combined_cov[j][j])**0.5
-#            mdraw=TH2D(combined_corr)
-#            logging.info(combined_corr)
-#            c=TCanvas()
-#            mdraw.Draw('COLZ')
-#            c.SaveAs('fullcorr.root')
-#            raw_input()
-            self.mvgaussians+=[RooMultiVarGaussian("combined_mvgaussian","combined_mvgaussian", combined_xVec, combined_muVec,combined_cov)]
-            self.combined_cov=combined_cov
-        else:
-            self.combined_cov=None
-    
+                    combined_cov[i, j] = combined_cov[i][j] + effects[i] * effects[j]
 
-        self.constraints=[]
+        self.data.add(combined_x_vec)
+        self.mvgaussians.append(RooMultiVarGaussian(
+            'combined_mvgaussian', 'combined_mvgaussian', combined_x_vec, combined_mu_vec, combined_cov
+        ))
+        self.combined_cov = combined_cov
+
+    def _build_likelihood(self):
+        """Product of measurement PDFs and Gaussian NP constraints."""
+        self.constraints = []
         for theta in self.theory.thetas:
-            if not theta.GetName() in theory.free_theta_names:
-                constraint=RooGaussian("constraint_"+theta.GetName(),"constraint_"+theta.GetName(),theta ,theory.global_obs[theta.GetName()] ,RooFit.RooConst(1.))
-                self.constraints+=[constraint]
-        pdfs=RooArgList()
-        for mvgaussian in self.mvgaussians:
-            pdfs.add(mvgaussian)
-        for poisson in self.poissons:
-            pdfs.add(poisson)
-        for constraint in self.constraints:
-            pdfs.add(constraint)
-        self.pdf=RooProdPdf(self.name+'_pdf',self.name+'_pdf',pdfs)
-
-        self.dataset=RooDataSet(self.name+'_data',self.name+'_data',RooArgSet(self.data))
+            if theta.GetName() not in self.theory.free_theta_names:
+                self.constraints.append(RooGaussian(
+                    'constraint_' + theta.GetName(),
+                    'constraint_' + theta.GetName(),
+                    theta,
+                    self.theory.global_obs[theta.GetName()],
+                    RooFit.RooConst(1.)
+                ))
+        pdfs = RooArgList()
+        for pdf in self.mvgaussians + self.poissons + self.constraints:
+            pdfs.add(pdf)
+        self.pdf = RooProdPdf(self.name + '_pdf', self.name + '_pdf', pdfs)
+        self.dataset = RooDataSet(self.name + '_data', self.name + '_data', RooArgSet(self.data))
         self.dataset.add(RooArgSet(self.data))
-        self.nll=self.pdf.createNLL(self.dataset)
-        #self.nll=self.pdf.createNLL(self.dataset,RooFit.Optimize(False))
+        self.nll = self.pdf.createNLL(self.dataset)
+        self.minimizer = RooMinimizer(self.nll)
 
-        self.minimizer=RooMinimizer(self.nll)
-        unused_pars=theory.getCoeffNames()
-        for pred in predictions:
-            for l in pred.linear_effects:
-                if l in unused_pars:
-                    unused_pars.remove(l)
-            for q in pred.quadratic_effects:
-                if q in unused_pars:
-                    unused_pars.remove(q)
-            for s in pred.scaling_pars:
-                if s in unused_pars:
-                    unused_pars.remove(s)
-        for p in unused_pars:
-            logging.info('setting unused parameter '+p+' constant')
-            theory.getCoeff(p).setConstant()
-            
-        
-        self.last_scan_range=None
-        self.all_results=None
+    def _freeze_unused_coefficients(self):
+        unused = self.theory.getCoeffNames()
+        for prediction in self.predictions:
+            for name in list(prediction.linear_effects) + list(prediction.quadratic_effects) + list(prediction.scaling_pars):
+                if name in unused:
+                    unused.remove(name)
+        for name in unused:
+            logging.info('setting unused parameter ' + name + ' constant')
+            self.theory.getCoeff(name).setConstant()
 
     def getFitResult(self):
         return self.minimizer.save()
@@ -519,7 +533,7 @@ class Combination:
             if math.isnan(c.getVal()):
                 nan=True
         if nan:
-            'something is nan, this is bad, how did we get here???'
+            logging.warning('something is nan, this is bad, how did we get here???')
             self.theory.dumpPars()
             logging.info('nll: '+str(self.nll.getVal()))
             logging.info('setting everything to zero, hope that helps...')

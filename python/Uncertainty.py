@@ -1,3 +1,4 @@
+"""Per-source systematic: relative effects, interpolation, and optional NP."""
 from ROOT import TMatrixDSym
 import Utils
 import logging

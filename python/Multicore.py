@@ -1,3 +1,4 @@
+"""Split a profile-likelihood scan across local cores or a batch cluster."""
 import os,multiprocessing,subprocess,time,stat
 import logging
 from functools import reduce

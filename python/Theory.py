@@ -1,9 +1,11 @@
+"""Wilson coefficients, nuisance parameters, and global observables for a fit."""
 from ROOT import RooRealVar,RooFit,RooArgList,RooRandom
 import re
 import Utils
 import logging
 
 class Theory:
+    """Parameter container: POIs (coeffs) and constrained NPs (thetas)."""
     def __init__(self,default_range=(-1e3,1e3),theta_range=(-5,5),stat_unc_threshold=-1):
         self.default_range=default_range
         self.coeffs=[]

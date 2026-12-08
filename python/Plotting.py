@@ -1,3 +1,4 @@
+"""ROOT canvases for pulls, correlations, postfit, and scans."""
 import ROOT,math
 from ROOT import Math
 from array import array

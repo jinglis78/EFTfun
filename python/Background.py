@@ -1,3 +1,6 @@
+"""Reco-level background process with optional nuisance-parameter systematics."""
+
+
 class Background:
     def __init__(self,name,values):
         self.name=name
