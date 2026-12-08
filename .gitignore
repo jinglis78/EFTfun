@@ -5,3 +5,4 @@
 *.exp
 log*.txt
 results/
+.DS_Store
